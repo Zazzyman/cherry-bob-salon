@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Cherry Bob salon</title>
+<meta name="description" content="A free dress-up and makeover salon game. Cut hair, color it, do makeup and nails, and pick outfits, shoes and extras.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@500;700;800&family=Shrikhand&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2a0813">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cherry Bob">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta property="og:title" content="The Cherry Bob salon">
+<meta property="og:description" content="A free dress-up and makeover salon game.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://zazzyman.github.io/cherry-bob-salon/">
+<meta property="og:image" content="https://zazzyman.github.io/cherry-bob-salon/icons/icon-512.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="intro">
+<div id="app">
+  <section id="stage" aria-label="Salon">
+    <canvas id="view" role="img"></canvas>
+    <header class="top">
+      <p class="sign" aria-hidden="true">Cherry Bob</p>
+      <div class="card">
+        <button type="button" id="who" aria-label="Choose a client"><canvas id="face" width="112" height="112"></canvas></button>
+        <p><strong id="name"></strong> <span id="say" aria-live="polite"></span></p>
+      </div>
+      <div class="tools">
+        <button type="button" id="next" aria-label="Next client" title="Next client"></button>
+        <button type="button" id="book" aria-label="Lookbook" title="Lookbook"><span id="count">0</span></button>
+        <button type="button" id="sound"></button>
+      </div>
+    </header>
+    <div class="acts">
+      <button type="button" class="btn" id="undo" disabled><span>Undo</span></button>
+      <button type="button" class="btn" id="surprise"><span>Surprise me</span></button>
+      <button type="button" class="btn main" id="done">All done</button>
+    </div>
+    <div id="title">
+      <h1><small>The</small>Cherry Bob</h1>
+      <div class="go"><button type="button" class="btn main" id="play">Play</button><button type="button" class="btn" id="book2">Lookbook</button><button type="button" class="link" id="home" hidden>Add to home screen</button></div>
+    </div>
+    <div id="flash"></div>
+  </section>
+  <aside class="panel" aria-label="Styling">
+    <button type="button" id="tuck" aria-expanded="true" aria-label="Hide the styling menu"></button>
+    <nav id="tabs" aria-label="What to style"></nav>
+    <div id="subs"></div>
+    <div id="options"></div>
+  </aside>
+</div>
+
+<dialog id="doneBox" aria-label="Finished look">
+  <form method="dialog" class="snap">
+    <canvas id="shot" class="cover"></canvas>
+    <div class="row" id="shotCrop"></div>
+    <div class="row"><button class="btn main" value="next">Next client</button><button class="btn" value="stay">Keep styling</button><button type="button" class="btn" id="keep" hidden>Save picture</button></div>
+  </form>
+</dialog>
+<dialog id="bookBox" aria-labelledby="bookTitle">
+  <div class="bar"><h2 class="big" id="bookTitle">Your lookbook</h2><button type="button" class="btn" id="closeBook">Close</button></div>
+  <p id="empty">No covers yet. Tap “All done” on a client and their cover lands here.</p>
+  <div id="looks"></div>
+  <div id="one" class="snap" hidden>
+    <canvas id="oneShot" class="cover"></canvas>
+    <div class="row" id="oneCrop"></div>
+    <div class="row"><button type="button" class="btn main" id="again">Style this again</button><button type="button" class="btn" id="keep2" hidden>Save picture</button><button type="button" class="btn" id="back">All covers</button><button type="button" class="btn" id="toss">Remove</button></div>
+  </div>
+</dialog>
+<dialog id="peopleBox" aria-labelledby="peopleTitle">
+  <div class="bar"><h2 class="big" id="peopleTitle">Who’s in the chair?</h2><button type="button" class="btn" id="closePeople">Close</button></div>
+  <div id="people"></div>
+</dialog>
+<dialog id="homeBox" aria-labelledby="homeTitle">
+  <div class="bar"><h2 class="big" id="homeTitle">Add to home screen</h2><button type="button" class="btn" id="closeHome">Close</button></div>
+  <h3>iPhone or iPad</h3>
+  <ol><li>Open this page in Safari.</li><li>Tap the Share button (the square with an arrow pointing up).</li><li>Scroll down and tap “Add to Home Screen”, then “Add”.</li></ol>
+  <h3>Android</h3>
+  <ol><li>Open this page in Chrome.</li><li>Tap the three dots at the top right.</li><li>Tap “Add to home screen”.</li></ol>
+  <p>The home screen game keeps its own lookbook, so start there if you want your covers in one place.</p>
+</dialog>
+<script src="paint.js"></script>
+<script src="body.js"></script>
+<script src="hair.js"></script>
+<script src="clothes.js"></script>
+<script src="extras.js"></script>
+<script src="rooms.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

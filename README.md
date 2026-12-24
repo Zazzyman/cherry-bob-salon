@@ -1,0 +1,29 @@
+# The Cherry Bob salon
+
+A dress-up and makeover game that runs in the browser. Cut hair, color it, do makeup and nails, pick outfits, shoes and extras, then save each look as a magazine cover in your lookbook. No scores, no timers, nothing to buy.
+
+**Play it: https://zazzyman.github.io/cherry-bob-salon/**
+
+## Put it on a phone's home screen
+
+- **iPhone or iPad:** open the link in Safari, tap Share, then "Add to Home Screen".
+- **Android:** open the link in Chrome, tap the three dots, then "Add to home screen".
+
+The lookbook is saved in the browser you play in. It is not sent anywhere. On an iPhone, the home screen game keeps its own lookbook, separate from Safari's.
+
+## How it is made
+
+Plain HTML, CSS and JavaScript with nothing to install or build. Every picture is drawn by code on a canvas.
+
+| File | What it holds |
+| --- | --- |
+| `index.html`, `style.css` | The page and its look |
+| `game.js` | Camera, scissors, menus, undo and the lookbook |
+| `data.js` | Colors, clients and themes |
+| `paint.js` | Brushes, prints and fabrics |
+| `body.js`, `hair.js`, `clothes.js`, `extras.js` | The client and everything they wear |
+| `rooms.js` | The salon and the other places |
+
+To run it on a computer, open `index.html` in a browser.
+
+The clients are made up.

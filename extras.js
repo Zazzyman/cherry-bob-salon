@@ -217,13 +217,15 @@ function clothMap(cv, cl, look, b, T, lift) {
   inBody(g, () => { for (const s of [-1, 1]) sleevesOf(look).forEach(([o, F]) => { MAT = F.m; if (o.arm) o.arm(g, b, s, F); else sleeve(g, b, s, o.sl, F); }); MAT = MATS.cotton; drawClothes(g, look, b); const y = look.outfit.layer && WARDROBE.layer[look.outfit.layer.id]; if (y && y.draw) wear(g, b, 'layer', look.outfit.layer); });
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out'; g.drawImage(q.canvas, 0, 0); g.globalCompositeOperation = 'source-over'; giveBack(q); [FINE, ZOOM, SLICE] = was; return g;
 }
+/* what the lamp has to know about this person: the shape of the face, the color of the skin and where bare skin ends on the legs */
+function faceOf(cl, look) { const f = cl.f || {}, man = cl.jaw === 'sq' ? 1 : 0, sk = SOCKS[look.socks.id], sh = SHOES[look.shoes.id]; return { nose: f.nose || (man ? 1.12 : 1), lip: f.lip || 1, man, age: cl.age ? 1 : 0, beard: look.beard && look.beard !== 'none' && look.beard !== 'stubble' ? 1 : 0, skin: rgb(cl.skin).map(v => v / 255), nk: bodyOf(cl).nk, end: Math.min(sk.y && !sk.net ? sk.y : 900, sh.shaft || 900, sh.foot ? 900 : 764) }; }
 /* scene: light the person for that place (menus leave it out) */
 function paintSheets(L, cl, look, T, see, hairOnly, scene) {
-  const lift = liftOf(look), b = posed(cl, look), shape = [b.bust, b.bu, legsShow(look) ? 1 : 0, b.hi], band = SLICE && [SLICE[0] - 22, SLICE[1] + 22];
+  const lift = liftOf(look), b = posed(cl, look), shape = [b.bust, b.bu, legsShow(look) ? 1 : 0, b.hi], band = SLICE && [SLICE[0] - 22, SLICE[1] + 22], who = faceOf(cl, look); LIT = LIGHT.on(scene);
   let wool = scene && !hairOnly ? clothMap(L.body.canvas, cl, look, b, T, lift) : null;
   for (const k of hairOnly ? ['back', 'front'] : Object.keys(PAINT)) {
     const g = L[k + 'R'] || L[k], wl = k === 'body' ? wool : null; g.save(); slit(g, T, SLICE); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-    ZOOM = Math.hypot(T.a, T.b); g.setTransform(T); g.translate(0, -lift); g.lineJoin = g.lineCap = 'round'; PAINT[k](g, cl, look, see); g.restore(); if (scene || g !== L[k]) LIGHT.sheet(g.canvas, L[k], T, scene, k, lift, shape, wl && wl.canvas, band); if (wl) { giveBack(wl); wool = null; }
+    ZOOM = Math.hypot(T.a, T.b); g.setTransform(T); g.translate(0, -lift); g.lineJoin = g.lineCap = 'round'; PAINT[k](g, cl, look, see); g.restore(); if (scene || g !== L[k]) LIGHT.sheet(g.canvas, L[k], T, scene, k, lift, shape, wl && wl.canvas, band, who); if (wl) { giveBack(wl); wool = null; }
   }
   for (const k of ['back', 'body', 'head']) { L[k].save(); slit(L[k], T, L.backR ? band : SLICE); }
   if (!hairOnly) castOn(L.body, L.head.canvas, 13, 4, 17, 0.5);
@@ -231,7 +233,7 @@ function paintSheets(L, cl, look, T, see, hairOnly, scene) {
   for (const k of ['body', 'head']) L[k].setTransform(T);
   castOn(L.head, L.front.canvas, 6, 1.5, 5, 0.42); castOn(L.body, L.front.canvas, 8, 3, 6, 0.36);
   castOn(L.back, L.body.canvas, 9, 3, 3, 0.3); castOn(L.back, L.head.canvas, 10, 3, 6, 0.4);
-  for (const k of ['back', 'body', 'head']) L[k].restore();
+  for (const k of ['back', 'body', 'head']) L[k].restore(); TONES.set(L, LIT ? LIGHT.toner() : PLAIN); LIT = false;
 }
 const STILL = { lean: 0, rise: 0, tilt: 0 };
 /* weight on one hip: the body bends sideways between the neck and the feet, which both stay where they are, and the chest fills with air */
@@ -252,7 +254,7 @@ function bend(cv, T, lift, hip, air) {
 function layDown(c, L, cl, look, T, o = {}, pose = STILL, C = T) {
   const lift = liftOf(look), back = T.inverse(), B = C.translate(0, FLOOR).multiply(new DOMMatrix([1, 0, pose.lean, 1 + pose.rise, 0, 0])).translate(0, -FLOOR), nk = 212 - lift, H = B.translate(0, nk).rotate(pose.tilt).translate(0, -nk), Bi = B.multiply(back), Hi = H.multiply(back);
   const sb = (pose.sway || 0) * 0.7; c.setTransform(sb ? H.multiply(new DOMMatrix([1, 0, sb, 1, -sb * (120 - lift), 0])).multiply(back) : Hi); c.drawImage(L.back.canvas, 0, 0); c.setTransform(Bi); c.drawImage(pose.hip || pose.air ? bend(L.body.canvas, T, lift, pose.hip || 0, pose.air || 0) : L.body.canvas, 0, 0); c.setTransform(Hi); c.drawImage(L.head.canvas, 0, 0);
-  ZOOM = Math.hypot(C.a, C.b); c.save(); c.setTransform(H); c.translate(0, -lift); c.lineJoin = c.lineCap = 'round'; drawFeatures(c, cl, look, o); c.restore();
+  ZOOM = Math.hypot(C.a, C.b); c.save(); c.setTransform(H); c.translate(0, -lift); c.lineJoin = c.lineCap = 'round'; TONE = TONES.get(L) || PLAIN; drawFeatures(c, cl, look, o); TONE = PLAIN; c.restore();
   const sw = pose.sway || 0; c.setTransform(sw ? H.multiply(new DOMMatrix([1, 0, sw, 1, -sw * (120 - lift), 0])).multiply(back) : Hi); c.drawImage(L.front.canvas, 0, 0);
 }
 /* one still picture of a person, straight onto a canvas (menus, portraits, lookbook) */

@@ -6,6 +6,11 @@
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* a small picture that is stamped many times: a finished image is much quicker to stamp than a canvas */
+const stampCv = (w, h) => (typeof OffscreenCanvas === 'function' && OffscreenCanvas.prototype.transferToImageBitmap ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
+const stampOf = cv => (cv.transferToImageBitmap ? cv.transferToImageBitmap() : cv);
+/* the i-th of a row of points that fill an area evenly without looking like a grid (k 0: across, 1: down) */
+const spread = (i, k) => { const v = (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927) + 0.5; return v - Math.floor(v); };
 const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 const bell = t => Math.exp(-t * t * 4);
 
@@ -41,6 +46,7 @@ function key(ks, y) {
 /* ---------- strokes, fills and airbrush ---------- */
 let EDGE = 17;              /* how far edge shading reaches into a shape */
 let ZOOM = 1;               /* pixels per unit, so soft edges stay smooth close up */
+let LIT = false;            /* true while painting something the lamp will light afterwards: then most painted shading stays out */
 let FINE = true;            /* false while drawing small pictures, so menus stay quick */
 let MAT = { hi: 0.5, lo: 1 }; /* the fabric being painted right now */
 const SHADE = '#22081a';
@@ -52,11 +58,11 @@ function paint(c, p, fill, line, w = 1.7) {
   if (fill && w >= 1.5) {
     c.save(); c.clip(p);
     const k = EDGE / 17;
-    c.translate(-2.4 * k, -2.2 * k); softLine(c, p, SHADE, EDGE, 0.27 * MAT.lo);
-    c.translate(4.6 * k, 4.8 * k); softLine(c, p, '#ffffff', 7 * k, 0.3 * MAT.hi);
+    c.translate(-2.4 * k, -2.2 * k); softLine(c, p, SHADE, EDGE, (LIT ? 0.2 : 0.27) * MAT.lo);
+    c.translate(4.6 * k, 4.8 * k); softLine(c, p, '#ffffff', 7 * k, (LIT ? 0.12 + 0.1 * (MAT.sheen || 0) : 0.3) * MAT.hi);
     c.restore();
   }
-  c.strokeStyle = alpha(line, 0.62); c.lineWidth = w * 0.52; c.stroke(p);
+  c.strokeStyle = alpha(line, LIT ? 0.34 : 0.62); c.lineWidth = w * 0.52; c.stroke(p);
 }
 function stroke(c, d, color, w = 1.6) { c.strokeStyle = color; c.lineWidth = w; c.stroke(P(d)); }
 function dot(c, x, y, r, fill, line, w = 1.2) {
@@ -148,10 +154,13 @@ function giveBack(g) { const q = sheets.get(g.canvas.width + 'x' + g.canvas.heig
 /* only the shadow of a sheet, only on top of what is already painted. It is blurred on a much smaller
    sheet and stretched back, which looks the same and is many times quicker */
 function castOn(c, cv, blur, dx, dy, a) {
-  const m = c.getTransform(), k = Math.hypot(m.a, m.b), B = blur * k * 2, f = B > 9 ? 4 : B > 3.5 ? 2 : 1, w = Math.ceil(cv.width / f), h = Math.ceil(cv.height / f), g = sheet(w, h);
-  g.save(); g.shadowColor = `rgba(38,8,22,${a})`; g.shadowBlur = B / f; g.shadowOffsetX = w * 2; g.shadowOffsetY = 0; g.drawImage(cv, -w * 2, 0, cv.width / f, cv.height / f); g.restore();
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.drawImage(g.canvas, dx * k, dy * k, w * f, h * f); c.restore();
-  giveBack(g);
+  const m = c.getTransform(), k = Math.hypot(m.a, m.b), B = blur * k * 2, f = B > 9 ? 4 : B > 3.5 ? 2 : 1, w = Math.ceil(cv.width / f), h = Math.ceil(cv.height / f);
+  /* close up, what casts the shadow can stick out of the picture at the top and the left: carry its edge on for a bit, or a light strip stays there */
+  const p = k > 1.8 ? Math.ceil((Math.max(dx, dy) * k + B) / f) : 0, W = w + p, H = h + p, g = sheet(W, H); let from = cv, t = null;
+  if (p) { t = sheet(W, H); t.drawImage(cv, 0, 0, cv.width, 1, p, 0, cv.width / f, p); t.drawImage(cv, 0, 0, 1, cv.height, 0, p, p, cv.height / f); t.drawImage(cv, p, p, cv.width / f, cv.height / f); from = t.canvas; }
+  g.save(); g.shadowColor = `rgba(38,8,22,${a})`; g.shadowBlur = B / f; g.shadowOffsetX = W * 2; g.shadowOffsetY = 0; if (p) g.drawImage(from, -W * 2, 0, W, H); else g.drawImage(cv, -W * 2, 0, cv.width / f, cv.height / f); g.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.drawImage(g.canvas, 0, 0, W, H, dx * k - p * f, dy * k - p * f, W * f, H * f); c.restore();
+  giveBack(g); if (t) giveBack(t);
 }
 function group(c, draw, cast = 0, a = 0.5) {
   const g = sheet(c.canvas.width, c.canvas.height);
@@ -272,7 +281,7 @@ function leaf(d, w) {
 }
 /* a fold in the cloth: a soft valley with a lit ridge beside it */
 function crease(c, d, F, w = 6, a = 0.22) {
-  const L = leaf(d, w * 2.1); a *= 2 / L.length; /* close up, more and fainter layers keep the fold smooth */
+  const L = leaf(d, w * 2.1); a *= (LIT ? 1.2 : 2) / L.length; /* close up, more and fainter layers keep the fold smooth */
   c.fillStyle = alpha(SHADE, a * 0.36 * F.m.lo); L.forEach(p => c.fill(p));
   c.save(); c.translate(-w * 0.5, -w * 0.34); c.fillStyle = alpha('#ffffff', a * 0.27 * F.m.hi); L.forEach(p => c.fill(p)); c.restore();
 }

@@ -138,9 +138,9 @@ function tress(c, h, S, list, deep) {
     const nor = pts.map((_, k) => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(m, k + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dy / l, -dx / l]; });
     const len = e - s.y0, wid = t => w0 * Math.pow(clamp(((1 - t) * len + 2) / tp, 0.1, 1), 0.7) * (bang ? 0.7 + 0.3 * Math.min(1, t * 3) : 1);
     c.fillStyle = strandFill(c, h, i, s.y0, e, deep); c.fill(limb(pts, wid));
-    const own = h.dye[i] || h.tips ? new Path2D() : null;
+    const own = h.dye[i] || h.tips ? new Path2D() : null, lim = s.edge || Math.abs(s.u) > 0.86 ? 0.94 : 1.2; /* the outermost locks keep their hairs inside, or they read as an outline */
     for (let j = 0; j < n; j++) {
-      const r = rnd(i * 17 + j * 5), off = ((j / (n - 1)) * 2 - 1) * 1.22 + (r - 0.5) * 0.4, stop = m - Math.round((S.blunt ? 0.6 : 3.6) * r * r * (len > 60 ? 1 : 0.4)), p = j % 3 === 0 ? L : j % 3 === 1 ? D : own || B;
+      const r = rnd(i * 17 + j * 5), off = clamp(((j / (n - 1)) * 2 - 1) * 1.22 + (r - 0.5) * 0.4, -lim, lim), stop = m - Math.round((S.blunt ? 0.6 : 3.6) * r * r * (len > 60 ? 1 : 0.4)), p = j % 3 === 0 ? L : j % 3 === 1 ? D : own || B;
       let open = [false, false], was = -1, px = 0, py = 0;
       for (let k = 0; k <= stop; k++) {
         const t = k / m, o = off * wid(t) * (S.blunt ? 1 : 1 + 0.25 * t), x = pts[k][0] + nor[k][0] * o, y = pts[k][1] + nor[k][1] * o;
@@ -242,7 +242,10 @@ function drawStrands(c, h, layer) {
     }
   }
   c.save();
-  if (layer === 'f' && FINE) { /* a few stray hairs keep the outline soft */ const q = new Path2D(); list.forEach(([s, i, e]) => { if (Math.abs(s.u) < 0.95 && i % 3) return; const d = Math.sign(s.u); for (let z = 0; z < 3; z++) { const y0 = lerp(s.y0 + 24, e - 50, rnd(i * 3 + z)), stop = Math.min(e - 4, y0 + 34 + 40 * rnd(i + z * 7)), pts = []; for (let y = y0; y < stop; y += 6) pts.push([strandX(S, s, y, e), y]); pts.forEach(([x, y], k) => { const o = d * (4 + (2.2 + 2.4 * rnd(i + z)) * (ZOOM > 2.6 ? 0.45 : 1) * Math.sin((k / pts.length) * Math.PI)); k ? q.lineTo(x + o, y) : q.moveTo(x + o, y); }); } }); stroke(c, q, alpha(h.color, ZOOM > 2.6 ? 0.26 : 0.34), ZOOM > 2.6 ? 0.26 : 0.5); }
+  if (layer !== 'g' && FINE) { /* single hairs lift off the outside and find their way back, so the outline stays soft */
+    const q = new Path2D(), near_ = ZOOM > 2.4; list.forEach(([s, i, e]) => { if (Math.abs(s.u) < (layer === 'f' ? 0.93 : 0.8)) return; const d = Math.sign(s.u), m = near_ ? 15 : 6; for (let z = 0; z < m; z++) { const k = i * 13 + z * 3, y = lerp(s.y0 + 26, e - 8, rnd(k)), x = strandX(S, s, y, e), x1 = strandX(S, s, y + 8, e); hairTo(q, x + d * 4.6, y, Math.atan2(8, x1 - x) - d * (0.04 + 0.2 * rnd(k + 1) ** 2), 9 + 22 * rnd(k + 2), near_ ? 0.2 : 0.42, d * (0.05 + 0.2 * rnd(k + 5))); } });
+    c.fillStyle = alpha(h.color, 0.5); c.fill(q);
+  }
   tress(c, h, S, list, deep); c.restore();
 }
 /* a rounded mass of smooth hair: buns and bubbles */
@@ -259,13 +262,36 @@ function drawBuns(c, h) {
 }
 const radA = (S, i) => (lerp(S.a0, S.a1, i / (RADN - 1)) * Math.PI) / 180;
 const RC = [0, 116];
-/* thousands of tiny coils for afros and curly tops */
+/* one springy coil: a few hairs wound together, dark at the back and catching light at the front. Made once per color */
+const coilMemo = new Map(), coilRes = () => (ZOOM > 6 ? 8 : ZOOM > 3.4 ? 5 : ZOOM > 2.2 ? 3 : ZOOM > 1 ? 2 : 1);
+function coilOf(col, v) {
+  const k = coilRes(), id = col + v + '|' + k; let cv = coilMemo.get(id); if (cv) return cv; if (coilMemo.size > 260) coilMemo.clear();
+  cv = stampCv(20 * k, 10 * k); const g = cv.getContext('2d'); g.scale(k, k); g.translate(10, 5); g.lineCap = 'round';
+  const R = 2 + rnd(v + 3) * 1.3, turns = 3.2 + rnd(v + 8) * 1.7, half = 6 + rnd(v + 2) * 2.4, B = new Path2D(), F = new Path2D(), F2 = new Path2D(), H = new Path2D(), N = 74, hot = 0.45 + 0.5 * rnd(v + 90);
+  for (let j = 0; j < 6; j++) { let was = null; const ph = (j - 2.5) * 0.2, rr = R * (0.84 + 0.3 * rnd(v * 7 + j)); for (let i = 0; i <= N; i++) { const t = i / N, a = t * turns * TAU + ph, e = Math.sin(Math.PI * Math.min(1, 0.16 + t * 1.02)) ** 0.5, x = lerp(-half, half, t) + 0.9 * Math.cos(a + 0.6), y = rr * e * Math.sin(a) + 0.7 * Math.sin(t * 3 + v), z = Math.cos(a), q = z < -0.1 ? B : j % 2 ? F : F2; if (was) { q.moveTo(was[0], was[1]); q.lineTo(x, y); if (z > hot && j > 0 && j < 5) { H.moveTo(was[0], was[1]); H.lineTo(x, y); } } was = [x, y]; } }
+  stroke(g, B, dark(col, 0.6), 0.55); stroke(g, F, dark(col, 0.34), 0.62); stroke(g, F2, col, 0.5); stroke(g, H, alpha(mix(light(col, 0.5), '#ffd2a6', 0.25), 0.12 + shineA(col) * 0.62), 0.32);
+  cv = stampOf(cv); coilMemo.set(id, cv); return cv;
+}
+/* a tuft of such coils, all growing roughly the same way (to the right here), so an afro is a few hundred stamps and not thousands */
+const tuftMemo = new Map();
+function tuftOf(col, v) {
+  const k = coilRes(), id = col + v + '|' + k; let cv = tuftMemo.get(id); if (cv) return cv; if (tuftMemo.size > 420) tuftMemo.clear();
+  cv = stampCv(40 * k, 40 * k); const g = cv.getContext('2d'); g.scale(k, k); g.translate(20, 20);
+  for (let j = 0; j < 4; j++) { const q = v * 41 + j * 13, a = rnd(q) * TAU, d = Math.sqrt(rnd(q + 1)) * 10, z = 0.7 + 0.44 * rnd(q + 2); g.save(); g.translate(Math.cos(a) * d, Math.sin(a) * d); g.rotate((rnd(q + 4) - 0.5) * 2.2); g.scale(z, z); g.drawImage(coilOf(col, (v + j) % 6), -10, -5, 20, 10); g.restore(); }
+  cv = stampOf(cv); tuftMemo.set(id, cv); return cv;
+}
+/* afros and curly tops: a dark inside, then layer over layer of coils, each layer a little lighter */
+/* shades that are nearly the same share one set of stamps */
+const about = f => '#' + rgb(f).map(v => Math.min(255, Math.round(v / 14) * 14).toString(16).padStart(2, '0')).join('');
 function coils(c, puffs, h) {
-  const dye = new Map(); puffs.forEach(([x, y, r, f]) => { if (!dye.has(f)) dye.set(f, new Path2D()); const p = dye.get(f); p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU); });
-  dye.forEach((p, f) => { c.fillStyle = f; c.fill(p); });
-  const D = new Path2D(), D2 = new Path2D(), L = new Path2D(), n = FINE ? 15 : 5;
-  puffs.forEach(([x, y, r], k) => { for (let j = 0; j < n; j++) { const v = k * 31 + j * 7, a = rnd(v) * TAU, d = Math.sqrt(rnd(v + 1)) * r * 1.12, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d, q = 1.3 + rnd(v + 2) * 1.9, st = rnd(v + 3) * TAU, p = j % 3 === 0 ? L : j % 3 === 1 ? D : D2; p.moveTo(px + Math.cos(st) * q, py + Math.sin(st) * q); p.arc(px, py, q, st, st + 4.2); } });
-  stroke(c, D, alpha(hairInk(h.color), 0.6), 1); stroke(c, D2, alpha(h.color, 0.9), 0.9); stroke(c, L, alpha(light(h.color, 0.55), shineA(h.color) * 1.1), 0.7);
+  puffs = puffs.map(([x, y, r, f]) => [x, y, r, about(f)]);
+  const dye = new Map(); puffs.forEach(([x, y, r, f]) => { if (!dye.has(f)) dye.set(f, new Path2D()); const p = dye.get(f); p.moveTo(x + r * 0.86, y); p.arc(x, y, r * 0.86, 0, TAU); });
+  dye.forEach((p, f) => { c.fillStyle = dark(f, 0.42); c.fill(p); }); c.save();
+  for (let pass = 0; pass < 3; pass++) puffs.forEach(([x, y, r, f], k) => {
+    const col = pass === 0 ? dark(f, 0.36) : pass === 1 ? dark(f, 0.1) : f, a = Math.atan2(y - 122, x) + (rnd(k + pass * 9) - 0.5) * 0.5, z = r / 10, w = Math.cos(a) * z, q = Math.sin(a) * z;
+    c.save(); c.transform(w, q, -q, w, x, y); c.drawImage(tuftOf(col, (k * 3 + pass) % 5), -20, -20, 40, 40); c.restore();
+  });
+  c.restore();
 }
 function drawRadial(c, h, front) {
   const S = HAIR[h.style], puffs = [];
@@ -277,8 +303,8 @@ function drawRadial(c, h, front) {
     stroke(c, D, alpha('#12040c', 0.4), 0.9); stroke(c, L, alpha(light(h.color, 0.6), shineA(h.color)), 0.8); pts.forEach(([x, y], i) => { const q = h.dye[1000 + i]; if (q) softLine(c, `M${lerp(-20, 20, i / 39)},82 L${x},${y}`, q, 5, 1); }); c.restore(); return;
   }
   h.rad.forEach((r, i) => {
-    const a = radA(S, i); if (Math.sin(a) < 0.12 !== front) return;
-    for (let d = 50; ; d = Math.min(r - 9, d + 9)) { const x = RC[0] + Math.cos(a) * d, y = RC[1] + Math.sin(a) * d * 1.04, base = strandColor(h, 1000 + i), f = h.tips && d > r - 28 ? mix(base, h.tips, clamp((d - r + 32) / 20, 0, 1)) : base; puffs.push([x + (rnd(i + d) - 0.5) * 3, y + (rnd(i * 2 + d) - 0.5) * 3, d < 58 ? 9.5 : 10.6, front ? f : dark(f, 0.2)]); if (d >= r - 9) break; }
+    const a = radA(S, i); if (front ? Math.sin(a) >= 0.16 : Math.sin(a) < -0.24) return; /* front and back overlap at the ears, and the front fades out there */
+    for (let d = 50; ; d = Math.min(r - 9, d + 9)) { const x = RC[0] + Math.cos(a) * d, y = RC[1] + Math.sin(a) * d * 1.04, base = strandColor(h, 1000 + i), f = h.tips && d > r - 28 ? mix(base, h.tips, clamp((d - r + 32) / 20, 0, 1)) : base; puffs.push([x + (rnd(i + d) - 0.5) * 3, y + (rnd(i * 2 + d) - 0.5) * 3, d < 58 ? 9.5 : 10.6, front ? f : dark(f, 0.1)]); if (d >= r - 9) break; }
   });
   coils(c, puffs, h); c.save(); onTop(c); const R = Math.max(...h.rad);
   c.fillStyle = halo(c, -R * 0.36, 116 - R * 0.62, R * 1.9, [[0, alpha(light(h.color, 0.6), shineA(h.color) * 0.7)], [0.34, alpha(h.color, 0)], [0.5, alpha('#0c0308', 0)], [1, alpha('#0c0308', 0.62)]]); c.fillRect(-160, -60, 320, 360);
@@ -287,14 +313,24 @@ function drawRadial(c, h, front) {
 
 /* ---------- the top of the head ---------- */
 function stubble(c, p, cl, col, k = 0.62) {
-  c.save(); c.clip(p); c.fillStyle = mix(cl.skin, col, k); c.fill(p); const n = FINE ? 900 : 160, D = new Path2D(), L = new Path2D();
-  for (let i = 0; i < n; i++) { const a = Math.PI + rnd(i) * Math.PI, r = 30 + rnd(i + 99) * 26, x = Math.cos(a) * r * 1.02, y = 108 + Math.sin(a) * r * 1.12, q = i % 3 ? D : L; q.moveTo(x, y); q.lineTo(x + Math.cos(a) * 1.5, y + Math.sin(a) * 1.5 + 0.5); }
-  stroke(c, D, alpha(dark(col, 0.4), 0.7), 0.6); stroke(c, L, alpha(light(col, 0.35), 0.4), 0.5); softLine(c, p, '#12040c', 12, 0.26); glow(c, -16, 66, 22, 12, light(col, 0.7), shineA(col) * 0.7, -0.3); c.restore();
+  c.save(); c.clip(p); c.fillStyle = mix(cl.skin, col, k); c.fill(p); const n = FINE ? 5200 : 160, D = new Path2D(), L = new Path2D(), w = !FINE ? 0.6 : ZOOM > 2.4 ? 0.24 : 0.4;
+  for (let i = 0; i < n; i++) { const x = (spread(i, 0) - 0.5) * 108, y = 40 + spread(i, 1) * 94, a = Math.atan2(y - 112, x) + (rnd(i) - 0.5) * 0.9, l = 1.3 + rnd(i + 7), q = i % 3 ? D : L; q.moveTo(x, y); q.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l + 0.4); }
+  stroke(c, D, alpha(dark(col, 0.4), 0.62), w); stroke(c, L, alpha(light(col, 0.3), 0.4), w); softLine(c, p, '#12040c', 12, 0.26); glow(c, -16, 66, 22, 12, light(col, 0.7), shineA(col) * 0.7, -0.3); c.restore();
 }
 /* half-and-half color: the same cap again in the second color, on one side of the part */
 function drawCap(c, h, cl) {
   capOf(c, h, cl); if (!h.split) return;
   c.save(); c.beginPath(); c.rect(0, -200, 400, 900); c.clip(); capOf(c, { ...h, color: h.split }, cl); c.restore();
+}
+/* the hairline is no edge: single short hairs start on the forehead, thinner and thinner, and lie down into the rest */
+function hairline(c, slick, part, col) {
+  const near_ = ZOOM > 2.4, n = near_ ? 260 : 110, Q = [new Path2D(), new Path2D(), new Path2D()], w = near_ ? 0.26 : 0.5;
+  for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+    const t = (i + rnd(i)) / n, k = i * 2 + (s > 0 ? 1 : 0), E = slick ? u => [s * u * 47, 79 + Math.pow(u, 2.4) * 37] : u => cub([part, 71], [part + s * 26, 77], [s * 46, 95], [s * 47, 114], u), [x, y] = E(t), [x1, y1] = E(Math.min(1, t + 0.02)), [x0, y0] = E(Math.max(0, t - 0.02)), l = Math.hypot(x1 - x0, y1 - y0) || 1, tx = (x1 - x0) / l, ty = (y1 - y0) / l, nx = -ty * s, ny = tx * s;
+    const off = 3.8 * rnd(k + 300) ** 2.2 * (1 - 0.6 * t) - 0.9, a = slick ? Math.atan2(-ny, -nx) + (rnd(k + 9) - 0.5) * 0.5 - s * 0.25 : Math.atan2(ty * 0.86 - ny * 0.5, tx * 0.86 - nx * 0.5) + (rnd(k + 9) - 0.5) * 0.44;
+    hairTo(Q[k % 3], x + nx * off, y + ny * off, a, 3.6 + 5 * rnd(k + 70), w * (0.7 + 0.6 * rnd(k + 21)), s * (slick ? -0.2 : 0.34) * (0.4 + rnd(k + 5)));
+  }
+  [dark(col, 0.25), col, light(col, 0.12)].forEach((f, i) => { c.fillStyle = alpha(f, 0.72); c.fill(Q[i]); });
 }
 function capOf(c, h, cl) {
   const S = HAIR[h.style], col = h.color, v = S.vol || 0, a = shineA(col);
@@ -303,9 +339,10 @@ function capOf(c, h, cl) {
     stubble(c, skull, cl, col, S.cap === 'buzz' ? 0.74 : 0.56);
     if (S.cap === 'quiff') {
       const q = P('M-44,92 C-54,66 -46,30 -8,22 C28,14 60,32 51,66 C48,80 44,88 38,92 C30,80 12,76 -10,82 C-24,86 -36,90 -44,92Z');
-      c.fillStyle = grad(c, 0, 92, 0, 20, [[0, dark(col, 0.4)], [0.4, col], [1, h.tips || light(col, 0.1)]]); c.fill(q); c.save(); c.clip(q); const D = new Path2D(), L = new Path2D(), n = FINE ? 70 : 18;
-      for (let i = 0; i < n; i++) { const t = i / (n - 1), x = lerp(-42, 38, t), y = 91 - 12 * Math.sin(t * Math.PI), p = i % 2 ? D : L; p.moveTo(x, y); p.bezierCurveTo(x - 16, y - 34, x + 2, 26 + 10 * t, x + 34, lerp(20, 60, t) + rnd(i) * 8); }
-      stroke(c, D, alpha(hairInk(col), 0.42), 0.9); stroke(c, L, alpha(light(col, 0.62), a), 0.8); glow(c, -8, 38, 34, 10, light(col, 0.75), a * 0.7, -0.24); softLine(c, 'M-44,92 C-36,90 -24,86 -10,82 C12,76 30,80 38,92', '#12040c', 12, 0.5); c.restore();
+      c.fillStyle = grad(c, 0, 92, 0, 20, [[0, dark(col, 0.4)], [0.4, col], [1, h.tips || light(col, 0.1)]]); c.fill(q); c.save(); c.clip(q); const Q = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], n = FINE ? 330 : 20, wq = !FINE ? 0.8 : ZOOM > 2.4 ? 0.36 : 0.6;
+      for (let i = 0; i < n; i++) { const t = (i + rnd(i)) / n, lock = Math.floor(t * 13), z = rnd(lock + 40) - 0.5, x = lerp(-42, 38, t), y = 91 - 12 * Math.sin(t * Math.PI), p = Q[i % 4], u = rnd(i + 3) - 0.5, ax = x + 2 + u * 5, ay = 26 + 10 * t + z * 5 + u * 4, bx = x + 34 + z * 6, by = lerp(20, 60, t) + u * 6 + z * 5, w = 0.42 * (1 - 0.6 * t); p.moveTo(x, y); p.bezierCurveTo(x - 16 + z * 5, y - 34 + z * 6, ax, ay, bx, by); if (bx < 52) p.bezierCurveTo(bx + (bx - ax) * w, by + (by - ay) * w, lerp(48, 58, t), lerp(26, 60, t) + u * 5, 57, lerp(58, 84, t) + u * 8); }
+      for (let i = 0, m = n * 0.42; i < m; i++) { const v_ = (i + rnd(i + 70)) / m, u = rnd(i + 73) - 0.5, p = Q[(i * 3) % 4], o = u * 3; p.moveTo(lerp(37, 47, v_), 91); p.bezierCurveTo(lerp(21, 46, v_) + o, lerp(57, 84, v_), lerp(39, 50, v_) + o, lerp(37, 76, v_) + o, lerp(70, 55, v_), lerp(60, 84, v_) + o); } /* the side, combed back under the wave */
+      stroke(c, Q[0], alpha(hairInk(col), 0.5), wq); stroke(c, Q[1], alpha(dark(col, 0.3), 0.7), wq); stroke(c, Q[2], alpha(light(col, 0.24), 0.6), wq); stroke(c, Q[3], alpha(light(col, 0.62), a * 0.8), wq * 0.8); glow(c, -8, 38, 34, 10, light(col, 0.75), a * 0.7, -0.24); softLine(c, 'M-44,92 C-36,90 -24,86 -10,82 C12,76 30,80 38,92', '#12040c', 12, 0.5); c.restore();
     }
     if (S.cap === 'curltop') { const pf = []; for (let i = 0; i < 74; i++) { const t = rnd(i) * Math.PI, r = Math.sqrt(rnd(i + 60)); pf.push([Math.cos(t) * 42 * r, 80 - Math.sin(t) * 46 * r, 7.4 + rnd(i + 9) * 3, h.tips && Math.sin(t) * r > 0.6 ? mix(strandColor(h, i), h.tips, 0.8) : strandColor(h, i)]); } for (let i = 0; i < 9; i++) pf.push([-34 + i * 8.5, 84 + 3 * Math.sin(i * 2), 7, strandColor(h, i)]); coils(c, pf, h); c.save(); onTop(c); glow(c, -14, 44, 34, 16, light(col, 0.6), a * 0.5); glow(c, 0, 92, 56, 14, '#0c0308', 0.4); c.restore(); }
     return;
@@ -313,25 +350,26 @@ function capOf(c, h, cl) {
   const slick = S.cap === 'slick' || S.cap === 'coil', fr = h.fringe, part = fr === 'side' || fr === 'peek' || fr === 'longside' ? 26 : fr === 'other' ? -26 : S.part || 0;
   const top = (slick ? 43 : 37) - v, sx = slick ? 52 : 57 + Math.min(v, 10) * 0.4;
   const outer = `M${-sx + 1},130 C${-sx - 7},${72 - v * 0.6} ${-34 - v * 0.12},${top} 0,${top} C${34 + v * 0.12},${top} ${sx + 7},${72 - v * 0.6} ${sx - 1},130 `;
-  const inner = slick ? 'Q48,126 47,114 C46,92 28,79 0,79 C-28,79 -46,92 -47,114 Q-48,126 ' : `Q49,127 47,114 C45,98 ${part + 22},88 ${part},70 C${part - 22},88 -45,98 -47,114 Q-49,127 `;
+  const inner = slick ? 'Q48,126 47,114 C46,92 28,79 0,79 C-28,79 -46,92 -47,114 Q-48,126 ' : `Q49,127 47,114 C46,95 ${part + 26},77 ${part},71 C${part - 26},77 -46,95 -47,114 Q-49,127 `;
   const p = P(outer + inner + `${-sx + 1},130Z`);
   if (S.cap === 'coil') { const pf = []; for (let i = 0; i < 30; i++) { const an = Math.PI * (1.0 + i / 29), k = 46 + rnd(i) * 6; pf.push([Math.cos(an) * k, 118 + Math.sin(an) * k * 0.92, 6 + rnd(i + 4) * 2, strandColor(h, 1000 + Math.round(i * 1.3))]); } for (let i = 0; i < 22; i++) { const an = Math.PI * (1.04 + 0.92 * (i / 21)); pf.push([Math.cos(an) * 46, 118 + Math.sin(an) * 40, 4.6, strandColor(h, 1000 + i)]); } c.fillStyle = col; c.fill(p); coils(c, pf, h); return; }
+  if (FINE) soft(c, p, dark(col, 0.1), 0.5, 1.9);
   c.fillStyle = grad(c, 0, top, 0, 132, [[0, light(col, 0.05)], [0.55, col], [1, dark(col, 0.16)]]); c.fill(p);
   c.save(); c.clip(p); const D = new Path2D(), L = new Path2D(), G = new Path2D(), G2 = new Path2D(), near_ = FINE && ZOOM > 2.6, thin = near_ ? 0.62 : 1, n = near_ ? 116 : FINE ? 62 : 14;
   const run = (q, A, i) => { const w = i % 2 ? D : L; w.moveTo(q[0][0], q[0][1]); w.bezierCurveTo(...q[1], ...q[2], ...q[3]); const mid = (A[0] + A[1]) / 2 + (rnd(i) - 0.5) * 0.12, half = (A[1] - A[0]) / 2; for (const [g, z] of [[G, 1.15 - rnd(i + 5) * 0.5], [G2, 0.62 - rnd(i + 9) * 0.4]]) for (let k = 0; k <= 7; k++) { const [x, y] = cub(...q, mid + half * z * (k / 3.5 - 1)); k ? g.lineTo(x, y) : g.moveTo(x, y); } };
   if (slick) for (let i = 0; i < n * 1.6; i++) { const u = -1 + (2 * i) / (n * 1.6 - 1); run([[u * 48, 79 + Math.pow(Math.abs(u), 2.4) * 44], [u * 48, 62 + u * u * 26], [u * 30, 48 + u * u * 8], [u * 6, top - 2]], [0.24, 0.56], i); }
   else {
-    const line = (s, t) => { const x0 = part + s, ex = s * lerp(47, sx + 1, t); return [[x0, lerp(73, top + 1, t)], [lerp(x0, ex, 0.45), lerp(81, top - 3, t)], [ex * 0.985, lerp(92, 64 - v * 0.6, t)], [ex, 134]]; };
+    const line = (s, t) => { const x0 = part + s, ex = s * lerp(47, sx + 1, t); return [[x0, lerp(73, top + 1, t)], [lerp(x0, ex, 0.45), lerp(78, top - 3, t)], [ex * 0.985, lerp(88, 64 - v * 0.6, t)], [ex, 134]]; };
     for (const s of [-1, 1]) for (let i = 0; i < n; i++) run(line(s, clamp(i / (n - 1) + (rnd(i) - 0.5) * 0.03, 0, 1)), [0.3, 0.55], i);
     strands(h).forEach((q, i) => { if (q.l === 'f' && h.dye[i] && !q.side) { const b = line(Math.sign(q.u), clamp((Math.abs(q.u) - 0.78) / 0.22, 0, 1)); softLine(c, `M${b[0]} C${b[1]} ${b[2]} ${b[3]}`, strandColor(h, i), 7, 1); } });
   }
   stroke(c, D, alpha(hairInk(col), 0.32), 0.85 * thin); stroke(c, L, alpha('#fff0de', a * 0.5), 0.6 * thin); stroke(c, G, alpha(mix(light(col, 0.62), '#ffd2a6', 0.3), a * 0.42), thin); stroke(c, G2, alpha(mix(light(col, 0.7), '#ffd2a6', 0.25), a * 0.72), 0.8 * thin);
   softLine(c, P(outer), hairInk(col), 14, 0.3);
-  if (!slick) { softLine(c, `M${part},73 C${part + 1},${lerp(73, top, 0.4)} ${part - 1},${lerp(73, top, 0.7)} ${part - 2},${top + 2}`, hairInk(col), 7, 0.42); stroke(c, `M${part},72 C${part + 1},${lerp(72, top, 0.4)} ${part - 1},${lerp(72, top, 0.66)} ${part - 2},${top + 9 + v * 0.7}`, alpha(mix(cl.skin, col, 0.45), 0.75), 0.9); }
+  if (!slick) { softLine(c, `M${part},73 C${part + 1},${lerp(73, top, 0.4)} ${part - 1},${lerp(73, top, 0.7)} ${part - 2},${top + 2}`, hairInk(col), 7, 0.42); stroke(c, `M${part},72 C${part + 1},${lerp(72, top, 0.4)} ${part - 1},${lerp(72, top, 0.66)} ${part - 2},${top + 9 + v * 0.7}`, alpha(mix(cl.skin, col, 0.5), 0.6), 0.6); }
   if (v > 40) for (const y of [0, 17, 34]) softLine(c, `M-54,${top + 40 + y} Q0,${top + 8 + y} 54,${top + 34 + y}`, hairInk(col), 13, 0.26);
-  if (S.ridge) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const y = 62 + i * 15; softLine(c, `M${part + s * 6},${y - 8} C${part + s * 20},${y - 12} ${s * 34},${y + 8} ${s * 60},${y}`, hairInk(col), 8, 0.42); softLine(c, `M${part + s * 6},${y - 3} C${part + s * 20},${y - 7} ${s * 34},${y + 13} ${s * 60},${y + 5}`, light(col, 0.7), 4, a); }
+  if (S.ridge) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const y = 62 + i * 15; softLine(c, `M${part + s * 6},${y - 8} C${part + s * 20},${y - 12} ${s * 34},${y + 8} ${s * 60},${y}`, hairInk(col), 9, 0.5); softLine(c, `M${part + s * 6},${y - 3} C${part + s * 20},${y - 7} ${s * 34},${y + 13} ${s * 60},${y + 5}`, light(col, 0.4), 7, a * 0.34); }
   c.restore();
-  if (FINE) { /* fine hairs along the hairline */ const q = new Path2D(); for (let i = 0; i < 46; i++) { const t = i / 45, s = t < 0.5 ? -1 : 1, z = Math.abs(t - 0.5) * 2, x = slick ? lerp(-45, 45, t) : s < 0 ? lerp(part, -46, Math.pow(z, 0.8)) : lerp(part, 46, Math.pow(z, 0.8)), y = slick ? 79 + Math.pow(Math.abs(x) / 46, 2.4) * 34 : lerp(73, 112, Math.pow(z, 1.25)); q.moveTo(x, y - 3); q.quadraticCurveTo(x + s * 1.4, y, x + s * (1 + rnd(i) * 2.6), y + 1.6 + rnd(i + 3) * 2.4); } stroke(c, q, alpha(dark(col, 0.1), 0.5), 0.55); }
+  if (FINE) hairline(c, slick, part, col);
   if (S.crown) { const pts = []; for (let i = 0; i <= 40; i++) { const an = Math.PI * (1.02 + 0.96 * (i / 40)); pts.push([Math.cos(an) * 51, 104 + Math.sin(an) * 53]); } braidAlong(c, pts, 13, h.dye[2000] || col, null); }
 }
 /* shaved sides, with a pattern if you like */
@@ -361,7 +399,7 @@ function drawHairFront(c, h, cl) {
       });
       for (const s of [-1, 1]) if (h.side === 'both' || h.side === (s > 0 ? 'right' : 'left')) { const v = S.vol || 0, k = [[s * 4, 41 - v * 0.8], [s * 18, 42 - v * 0.6], [s * 28, 52 - v * 0.3], [s * 31, 68], [s * 28, 88]]; tress(g, h, { tex: 'x', flow: 'x' }, [[{ l: 'f', u: s, y0: 40, k: k.map(([x, y], i) => [40 + i * 12, x]) }, 0, 90]], 0); }
     }
-    if (S.flow === 'rad') drawRadial(g, h, true);
+    if (S.flow === 'rad') { if (S.spike) drawRadial(g, h, true); else group(g, q => { drawRadial(q, h, true); q.globalCompositeOperation = 'destination-out'; q.fillStyle = grad(q, 0, 98, 0, 128, [[0, 'rgba(0,0,0,0)'], [1, '#000']]); q.fillRect(-300, 98, 600, 80); }); }
     if (S.flow === 'pig') for (const s of [-1, 1]) pearlTie(g, s * 57, 122, 7.4);
     if (S.flow === 'pony') pearlTie(g, 9, 40, 11);
     if (S.flow !== 'down') drawStrands(g, h, 'f');

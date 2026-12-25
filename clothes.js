@@ -21,7 +21,8 @@ function bodice(b, o) {
     const w = side[0][0], y = 284;
     p.moveTo(-w, y); p.quadraticCurveTo(-w + 5, 266, -28, 263); p.quadraticCurveTo(-9, 262, 0, o.straight ? 263 : 275); p.quadraticCurveTo(9, 262, 28, 263); p.quadraticCurveTo(w - 5, 266, w, y);
   } else {
-    p.moveTo(-side[0][0], 294); p.quadraticCurveTo(-(S - 3), 275, -S, sl(S) + 1); p.lineTo(-N, sl(N)); neck(p, b, o); p.lineTo(S, sl(S) + 1); p.quadraticCurveTo(S - 3, 275, side[0][0], 294);
+    p.moveTo(-side[0][0], 294); p.quadraticCurveTo(-(S - 3), 275, -S, sl(S) + 1); /* over the round of the shoulder, not straight across it */
+    for (let i = 7; i > 0; i--) { const x = lerp(N, S, i / 8); p.lineTo(-x, sl(x)); } p.lineTo(-N, sl(N)); neck(p, b, o); for (let i = 1; i < 8; i++) { const x = lerp(N, S, i / 8); p.lineTo(x, sl(x)); } p.lineTo(S, sl(S) + 1); p.quadraticCurveTo(S - 3, 275, side[0][0], 294);
   }
   side.forEach(([x, y]) => p.lineTo(x, y));
   const h = side[side.length - 1];
@@ -47,6 +48,9 @@ function sleeve(c, b, s, o, F) {
   /* at the top the sleeve follows the slope of the shoulder instead of standing above it */
   const top = 257.5 - slope(b, b.sh - 13), w = t => { const v = wide(t), u = clamp(lerp(o.from || 0, o.len, t) / 0.14, 0, 1); return o.puff > 4 ? v : lerp(Math.min(v, top), v, u * (2 - u)); };
   const wide = t => key(b.armW, lerp(o.from || 0, o.len, t)) + lerp(o.w0 ?? 4, o.w1 ?? 4, t) + (o.puff || 0) * Math.sin(Math.PI * Math.min(1, t * 1.05)) + (o.bell ? o.bell * Math.max(0, t - 0.55) * 2.2 : 0);
+  /* nothing of the sleeve may stand above the line of the shoulder */
+  const flush = !(o.puff > 4) && !o.from; c.save();
+  if (flush) { const e = new Path2D(), x0 = b.sh; e.moveTo(s * -240, 900); e.lineTo(s * -240, slope(b, 0)); for (let i = 0; i <= 12; i++) { const x = lerp(0, x0 - 4, i / 12); e.lineTo(s * x, slope(b, x) - 1.8); } const y0 = slope(b, x0 - 4) - 1.8; e.quadraticCurveTo(s * (x0 + 1), y0 + 2.4, s * (x0 + 8), y0 + 8.4); e.lineTo(s * (x0 + 40), y0 + 35); e.lineTo(s * (x0 + 40), -400); e.lineTo(s * (x0 + 500), -400); e.lineTo(s * (x0 + 500), 900); e.closePath(); c.clip(e); }
   const p = limb(pts, w); paint(c, p, F.f, F.l);
   c.save(); c.clip(p);
   if (F.m.tex) { c.fillStyle = texture(F.m.tex); c.fill(p); }
@@ -60,6 +64,7 @@ function sleeve(c, b, s, o, F) {
     if (o.rib && FINE) { c.save(); c.clip(k); c.fillStyle = texture('rib'); c.fill(k); c.restore(); }
   } else if (o.len < 0.94) { const q = pts.slice(-2), k = limb(q, () => w(1)); c.save(); c.clip(p); softLine(c, k, SHADE, 2, 0.2); c.restore(); }
   if (o.stripe) { c.save(); c.clip(p); for (const t of o.stripe) { const i = Math.round(t * m), q = pts.slice(Math.max(0, i - 1), i + 1); if (q.length > 1) { c.fillStyle = o.stripeC || '#fffaf7'; c.fill(limb(q, k => w(t) + 2)); } } c.restore(); }
+  c.restore();
 }
 function skirt(b, o) {
   const y0 = o.y0 ?? 372, w = hw(b, y0) + (o.g ?? 3), H = o.H, y1 = o.y1, p = new Path2D(), h = b.hi + 5;
@@ -347,6 +352,7 @@ const WARDROBE = {
     varsity: { n: 'Varsity', d: { c: '#cf2145', p: 'solid' }, slc: { c: '#fffaf7', p: 'solid' }, sl: { len: 1, w0: 9, w1: 8, puff: 3, cuff: 4, rib: 1 }, draw(c, b, F) { ribbed(c, b, F, { y1: 414, op: 15, g: 10, g1: 10 }, lum(F.c) > 0.6 ? '#263a6b' : MILK); for (const y of [276, 306, 336, 366, 396]) ball(c, 15, y, 2.6, '#f2ece4'); c.font = '400 34px Shrikhand, Georgia, serif'; c.textAlign = 'center'; c.fillStyle = lum(F.c) > 0.6 ? '#263a6b' : MILK; c.fillText('C', b.bu - 18, 318); } },
     puffer: { n: 'Puffer', m: 'satin', d: { c: '#3f74d9', p: 'solid' }, arm(c, b, s, F) { const pts = b.arms[s].map(([x, y], i) => [x + s * 2 * Math.max(0, 1 - i / 5), y + 9 * Math.max(0, 1 - i / 5)]); for (let i = 0; i < 6; i++) paint(c, limb(pts.slice(i * 5, i * 5 + 6), t => key(b.armW, (i + t) / 6) + (i ? 7 : 4 + 3 * t) + 6 * Math.sin(Math.PI * t), true), F.f, F.l); }, draw(c, b, F) {
       for (let i = 4; i >= 0; i--) { const y0 = 246 + i * 36, y1 = y0 + 42; for (const s of [-1, 1]) { const w = y => (y < 290 ? b.sh + 3 : Math.max(hw(b, y), b.bu) + 14), p = P(`M${s * 13},${y0} L${s * (w(y0) - 5)},${y0} C${s * (w(y0) + 8)},${y0 + 6} ${s * (w(y1) + 8)},${y1 - 6} ${s * (w(y1) - 4)},${y1} Q${s * 40},${y1 + 7} ${s * 13},${y1 + 2}Z`); paint(c, p, F.f, F.l); c.save(); c.clip(p); softLine(c, `M${s * 16},${y0 + 14} Q${s * 40},${y0 + 10} ${s * w(y0)},${y0 + 14}`, '#ffffff', 11, 0.42); for (const u of [24, 38, 52]) crease(c, `M${s * u},${y0} l${s * 2},9`, F, 3.4, 0.3); c.restore(); } }
+      for (const s of [-1, 1]) { const e = b.sh + 5, t = []; for (let i = 0; i <= 8; i++) { const x = lerp(b.nk - 2, b.sh, i / 8); t.push(`${s * x},${slope(b, x) - 5}`); } const p = P(`M${s * 13},240 L${t.join(' L')} C${s * (e + 7)},${slope(b, b.sh) - 1} ${s * (e + 12)},262 ${s * (e - 1)},270 Q${s * 40},277 ${s * 13},270Z`); paint(c, p, F.f, F.l); c.save(); c.clip(p); softLine(c, `M${s * 26},244 Q${s * 44},238 ${s * b.sh},250`, '#ffffff', 10, 0.4); for (const u of [24, 38, 52]) crease(c, `M${s * u},272 l${s * 1},-8`, F, 3.4, 0.3); c.restore(); } /* the padded shoulders */
       for (const s of [-1, 1]) paint(c, P(`M${s * 12},246 L${s * (b.nk + 2)},196 Q${s * (b.nk + 20)},202 ${s * (b.nk + 22)},232 L${s * 34},252Z`), F.f, F.l); metal(c, 'M12,246 L13,428', '#c9ccd6', 1.8);
     } },
     trench: { n: 'Trench coat', d: { c: '#d8b98c', p: 'solid' }, sl: { len: 0.98, w0: 9, w1: 8, cuff: 2 }, draw(c, b, F) {
@@ -387,13 +393,13 @@ function furry(c, pts, F) {
 
 /* light and shadow of the body underneath, laid over whatever is worn */
 function form(c, b, F, kind) {
-  const m = F.m, w = b.sh + 24;
+  const m = LIT ? { ...F.m, hi: F.m.hi * 0.5 } : F.m, w = b.sh + 24; /* the lamp brings its own highlights */
   if (m.tex) { c.fillStyle = texture(m.tex); c.fillRect(-240, 190, 480, 640); }
   c.fillStyle = grad(c, -w, 0, w, 0, [[0, alpha('#ffffff', 0.13 * m.hi)], [0.36, alpha('#ffffff', 0.05 * m.hi)], [0.56, alpha(SHADE, 0)], [1, alpha(SHADE, 0.24 * m.lo)]]); c.fillRect(-260, 190, 520, 640);
   if (kind !== 'bottom') {
     for (const s of [-1, 1]) {
       const q = []; for (let y = 288; y <= 440; y += 8) q.push([s * (hw(b, y) + 2), y]); softLine(c, poly(q, false), SHADE, 22, 0.17 * m.lo);
-      if (b.bust) { const x = s * b.bu * 0.46; glow(c, x + 2, 305, 24, 9, SHADE, 0.34 * b.bust * m.lo, s * -0.12); glow(c, x - 3, 280, 19, 16, '#ffffff', (0.17 * m.hi + (m.sheen || 0) * 0.3) * b.bust); }
+      if (b.bust) { const x = s * b.bu * 0.46; glow(c, x + 2, 306, 25, 11, SHADE, (LIT ? 0.12 : 0.34) * b.bust * m.lo, s * -0.12); glow(c, x - 3, 280, 19, 16, '#ffffff', (0.17 * m.hi + (m.sheen || 0) * 0.3) * b.bust); }
       else { softLine(c, `M${s * 8},308 Q${s * 28},316 ${s * 46},300`, SHADE, 13, 0.08 * m.lo); glow(c, s * 26 - 4, 282, 26, 16, '#ffffff', 0.13 * m.hi); }
     }
     if (b.bust) glow(c, 0, 290, 9, 22, SHADE, 0.07 * b.bust * m.lo);

@@ -24,13 +24,13 @@ function startLook(cl) {
     beard: cl.beard || 'none',
     outfit: { full: null, top: g('top', cl.top), bottom: g('bottom', cl.bottom), layer: { id: 'none' } },
     shoes: { id: 'sneaker', c: '#fffaf7', p: 'solid' }, socks: { id: 'ankle', c: '#fffaf7' },
-    extras: { hat: { id: 'none' }, glasses: { id: 'none' }, ear: { id: 'none' }, neck: { id: 'none' } }, scene: 'salon',
+    extras: { hat: { id: 'none' }, glasses: { id: 'none' }, ear: { id: 'none' }, neck: { id: 'none' } }, scene: 'salon', pose: cl.pose || 'classic', mood: 'calm',
   });
 }
 
 /* ---------- state ---------- */
 let G = null, undo = [], playing = false;
-let tab = 'hair', sub = { hair: 'style', cut: 'snip', makeup: 'lips', outfit: 'theme', shoes: 'shoes', extras: 'hat' };
+let tab = 'hair', sub = { hair: 'style', cut: 'snip', makeup: 'lips', outfit: 'theme', shoes: 'shoes', extras: 'pose' };
 let tool = 'scissors', dyeC = '#ff5fa0', smile = 0, smileTo = 0;
 const fresh = () => ({ i: 0, visit: 1, look: startLook(CLIENTS[0]), book: [], sound: true });
 function okLook(l) {
@@ -56,7 +56,7 @@ function saveNow() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } 
 addEventListener('pagehide', () => { if (G) saveNow(); });
 const client = () => CLIENTS[G.i];
 function remember() { undo.push(JSON.stringify(G.look)); if (undo.length > 80) undo.shift(); $('undo').disabled = false; }
-function change(fn, sound) { remember(); fn(G.look); touched(); tone(sound || 'tap'); }
+function change(fn, sound) { remember(); react(); fn(G.look); touched(); tone(sound || 'tap'); }
 function touched() { figDirty = 2; save(); syncMenu(); if (room && room.scene !== sceneOf(G.look)) paintRoom(); if (aimed !== JSON.stringify(viewBox())) aim(); }
 
 /* ---------- sound ---------- */
@@ -84,6 +84,7 @@ function tone(kind) {
     if (kind === 'buzz') { note(t, 118, 0.16, 0.05, 'sawtooth'); note(t, 121, 0.16, 0.04, 'sawtooth'); }
     if (kind === 'tap') { note(t, 880, 0.09, 0.035, 'sine'); note(t, 1320, 0.06, 0.015, 'sine'); }
     if (kind === 'cloth') noise(t, 0.22, 1500, 0.14, 0.7, 1.9);
+    if (kind === 'swish') { noise(t, 0.44, 620, 0.17, 0.5, 2.4); noise(t + 0.6, 0.55, 1300, 0.12, 0.5, 0.5); }
     if (kind === 'spray') noise(t, 0.24, 6400, 0.07, 0.6, 1.1);
     if (kind === 'wow') [659, 784, 988, 1319].forEach((f, i) => note(t + i * 0.05, f, 0.3, 0.04, 'sine'));
     if (kind === 'done') { noise(t, 0.09, 2400, 0.4); [523, 659, 784, 1047, 1319].forEach((f, i) => note(t + 0.12 + i * 0.09, f, 0.5, 0.06)); }
@@ -93,11 +94,21 @@ function tone(kind) {
 /* ---------- camera and stage ---------- */
 const view = $('view'), vc = view.getContext('2d'), stage = $('stage');
 const roomCv = document.createElement('canvas'), L = {};
-for (const k of ['back', 'body', 'head', 'front', 'body0', 'head0']) L[k] = document.createElement('canvas').getContext('2d');
+for (const k of ['back', 'body', 'head', 'front', 'body0', 'head0', 'backR', 'frontR']) L[k] = document.createElement('canvas').getContext('2d');
 let W = 0, H = 0, D = 1, cam = null, goal = null, from = null, camT = 1, forced = null, aimed = '';
 let room = null, figDirty = 2, sheetView = null, dirty = true;
 const FULL = [-215, -58, 430, 1085];
 const sceneOf = l => (SCENES[l.scene] ? l.scene : 'salon');
+/* while nails or bracelets are being picked, the hands go back to where they are easy to see */
+const handsStill = () => !forced && playing && ((tab === 'makeup' && sub.makeup === 'nails') || (tab === 'extras' && sub.extras === 'wrist'));
+/* for makeup the face relaxes, so both eyes are open, and glasses come off while the eyes and cheeks are done */
+const lookNow = (l = G.look) => {
+  if (handsStill() && l.pose && l.pose !== 'classic') l = { ...l, pose: 'classic' };
+  if (forced || !playing || tab !== 'makeup') return l;
+  if (l.mood && l.mood !== 'calm') l = { ...l, mood: 'calm' };
+  if (sub.makeup !== 'lips' && sub.makeup !== 'nails' && l.extras.glasses && l.extras.glasses.id !== 'none') l = { ...l, extras: { ...l.extras, glasses: { id: 'none' } } };
+  return l;
+};
 const handAt = s => { const [x, y] = bodyOf(client()).arms[s][30]; return [x * BS, bodyY(y)]; };
 /* what the camera looks at for each menu, in the drawing's own units */
 function viewBox() {
@@ -105,7 +116,7 @@ function viewBox() {
   const s = sub[tab], up = liftOf(G.look), b = {
     hair: [-165, -44, 330, 500], cut: s === 'beard' || s === 'bangs' ? [-88, 16, 176, 200] : s === 'shave' ? [-110, 0, 220, 230] : [-165, -44, 330, 500], makeup: [-78, 40, 156, 168],
     outfit: s === 'top' || s === 'layer' ? [-200, -50, 400, 690] : s === 'bottom' ? [-210, 330, 420, 690] : FULL, shoes: s === 'socks' ? [-190, 540, 380, 480] : [-170, 772, 340, 246],
-    extras: { hat: [-135, -78, 270, 330], glasses: [-78, 40, 156, 168], ear: [-84, 40, 168, 200], neck: [-120, 60, 240, 290], wrist: [-200, 330, 350, 280], bag: [-250, 300, 440, 460], back: [-330, -60, 660, 860], scene: FULL }[s],
+    extras: { hat: [-135, -78, 270, 330], glasses: [-78, 40, 156, 168], ear: [-84, 40, 168, 200], neck: [-120, 60, 240, 290], wrist: [-200, 330, 350, 280], bag: [-250, 300, 440, 460], back: [-330, -60, 660, 860], scene: FULL, pose: [-215, -58, 430, 760], mood: [-96, 28, 192, 200] }[s],
   }[tab];
   if (tab === 'makeup' && s === 'nails') { const [x, y] = handAt(1); return [x - 72, y - up - 36, 120, 110]; }
   return b === FULL || b[1] > 500 ? b : [b[0], b[1] - up, b[2], b[3]];
@@ -132,19 +143,23 @@ function resize() {
 function paintRoom() {
   let x = 0, y0 = 0, y1 = 0;
   for (const v of [FULL, [-330, -60, 660, 860], [-170, 772, 340, 246], [-210, 330, 420, 690], [-135, -110, 270, 330], [-165, -70, 330, 500]]) { const f = fit(v); x = Math.max(x, Math.abs(f.x) + W / 2 / f.s); y0 = Math.min(y0, f.y - H / 2 / f.s); y1 = Math.max(y1, f.y + H / 2 / f.s); }
-  x += 12; y0 -= 12; y1 += 12;
+  x += 34; y0 -= 16; y1 += 12;
   const s = Math.min(fit(FULL).s * D * 1.5, 2400 / (2 * x), 2400 / (y1 - y0)), id = sceneOf(G.look), c = roomCv.getContext('2d');
   roomCv.width = Math.ceil(2 * x * s); roomCv.height = Math.ceil((y1 - y0) * s);
   c.setTransform(s, 0, 0, s, x * s, -y0 * s); c.lineCap = c.lineJoin = 'round'; ZOOM = s;
   SCENES[id].draw(c, -x, y0, x, y1, { col: client().bg });
-  c.setTransform(s, 0, 0, s, x * s, -y0 * s); glow(c, 0, FLOOR + 5, 100, 13, '#1a040c', 0.55);
+  c.setTransform(s, 0, 0, s, x * s, -y0 * s); footing(c);
   room = { x: -x, y: y0, w: roomCv.width / s, h: roomCv.height / s, scene: id, who: G.i }; dirty = true;
 }
+/* the shadow a person leaves on the floor */
+function footing(c) { glow(c, 0, FLOOR + 6, 150, 20, '#1a040c', 0.42); for (const s of [-1, 1]) glow(c, s * 40, FLOOR + 3, 50, 9, '#120208', 0.6); }
 const seen = v => [v.x - W / 2 / v.s, v.y - H / 2 / v.s, v.x + W / 2 / v.s, v.y + H / 2 / v.s];
 function both(a, b) {
   const p = seen(a), q = seen(b), x0 = Math.min(p[0], q[0]), y0 = Math.min(p[1], q[1]), x1 = Math.max(p[2], q[2]), y1 = Math.max(p[3], q[3]);
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.min(W / (x1 - x0), H / (y1 - y0)) };
 }
+/* the person is painted a little past the edges of the screen, so nothing shows when they sway */
+const roomy = v => ({ x: v.x, y: v.y, s: v.s * 0.965 });
 const same = (a, b) => a && b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.s - b.s) < 1e-4;
 function aim() {
   if (!W) return;
@@ -158,6 +173,7 @@ function point(e) {
   return { sx, sy, x: (sx - W / 2) / cam.s + cam.x, y: (sy - H / 2) / cam.s + cam.y + liftOf(G.look) };
 }
 
+let spent = 5, pace = 1;
 let bits = [], ptr = null, eyesTo = null, down = false, snipA = 0.35, last = 0, clock = 0, still = 0;
 const face_ = { lid: 0, gx: 0, gy: 0, blinkAt: 2, blinkT: -1, lookAt: 0, wx: 0, wy: 0 };
 function frame(now) { requestAnimationFrame(frame); step(now); }
@@ -178,10 +194,10 @@ function step(now) {
     bits = bits.filter(b => b.t < (b.flat ? 3 : 1.5));
   }
   /* painting the person is the slow part, so it only happens after a change or when the camera settles */
-  const want = camT < 1 ? both(from, goal) : goal;
+  const want = roomy(camT < 1 ? both(from, goal) : goal), painted = figDirty || !same(sheetView, want);
   if (figDirty || !same(sheetView, want)) {
     const hairOnly = figDirty === 1 && same(sheetView, want);
-    FINE = true; const p = seen(want); SLICE = hairOnly && down && cutX ? cutX : null; paintSheets(L, client(), G.look, lens_(want), [p[1], p[3]], hairOnly); SLICE = cutX = null; sheetView = want; figDirty = 0;
+    FINE = true; const p = seen(want); SLICE = hairOnly && down && cutX ? cutX : null; const at = sceneOf(G.look); LIGHT.env(at, tintOf(at, { col: client().bg })); paintSheets(L, client(), lookNow(), lens_(want), [p[1], p[3]], hairOnly, at); SLICE = cutX = null; sheetView = want; figDirty = 0;
   }
   /* small signs of life; the client holds still for the scissors */
   still = clamp(still + (toolOn() ? 1 : -1) * dt * 5, 0, 1);
@@ -190,15 +206,22 @@ function step(now) {
   if (f.blinkT >= 0) { f.blinkT += dt / 0.19; f.lid = calm.matches ? 0 : Math.sin(Math.min(1, f.blinkT) * Math.PI); if (f.blinkT >= 1) { f.blinkT = -1; f.lid = 0; } }
   if (clock > f.lookAt) { f.lookAt = clock + 1.6 + Math.random() * 3; f.wx = Math.random() < 0.55 ? 0 : (Math.random() - 0.5) * 1.3; f.wy = Math.random() < 0.6 ? 0 : (Math.random() - 0.5) * 0.8; }
   const tx = eyesTo ? clamp((eyesTo.x - 0) / 130, -1, 1) : f.wx, ty = eyesTo ? clamp((eyesTo.y - 130) / 160, -1, 1) : f.wy, q = 1 - Math.pow(0.0008, dt);
-  f.gx += ((calm.matches ? 0 : tx) - f.gx) * q; f.gy += ((calm.matches ? 0 : ty) - f.gy) * q; smile += (smileTo - smile) * (calm.matches ? 1 : 1 - Math.pow(0.004, dt));
-  const pose = { lean: Math.sin(clock * 0.8) * 0.0045 * live, rise: Math.sin(clock * 1.7) * 0.0013 * live, tilt: (Math.sin(clock * 0.55) * 0.8 + smile * 1.2) * live };
+  f.gx += ((calm.matches ? 0 : tx) - f.gx) * q; f.gy += ((calm.matches ? 0 : ty) - f.gy) * q; smile += (Math.max(smileTo, clock < SHOW.glad ? 0.62 : 0) - smile) * (calm.matches ? 1 : 1 - Math.pow(0.004, dt));
+  const pose = { lean: Math.sin(clock * 0.8) * 0.0045 * live, rise: Math.sin(clock * 1.7) * 0.0013 * live + hopNow(dt), tilt: (Math.sin(clock * 0.55) * 0.8 + smile * 1.2) * live, sway: (Math.sin(clock * 0.9) * 0.006 + Math.sin(clock * 2.3) * 0.0022) * live };
+  /* now and then the weight goes from one hip to the other; not worth doing when only the face shows */
+  if (live && cam.y + H / 2 / cam.s > 260) { pose.hip = 6 * Math.tanh(2.4 * Math.sin(clock * 0.36 + 0.5)) * live; pose.air = 0.0045 * Math.sin(clock * 1.7) * live; pose.tilt += pose.hip * 0.09; }
   const C = lens_(cam), S = lens_(sheetView);
-  vc.setTransform(C); vc.imageSmoothingQuality = 'high'; vc.drawImage(roomCv, room.x, room.y, room.w, room.h);
+  /* the place sits further back than the person, so it slides a little less; at the floor both stay together */
+  const drift = calm.matches ? 0 : 0.007 * Math.sin(clock * 0.21) - 0.009 * f.gx, B = C.translate(0, FLOOR).multiply(new DOMMatrix([1, 0, drift, 1, 0, 0])).translate(0, -FLOOR);
+  vc.setTransform(B); vc.imageSmoothingQuality = 'high'; vc.drawImage(roomCv, room.x, room.y, room.w, room.h); if (!calm.matches) lifeOf(room.scene, 'back', vc, clock, pace, seen(cam));
   if (SCENES[room.scene].gloss && cam.y + H / 2 / cam.s > FLOOR) mirrorFloor(C, S, SCENES[room.scene]);
-  vc.save(); layDown(vc, L, client(), G.look, S, { lid: f.lid, gx: f.gx, gy: f.gy, smile }, pose, C); vc.restore();
+  vc.save(); layDown(vc, L, client(), lookNow(), S, { lid: f.lid, gx: f.gx, gy: f.gy, smile }, pose, C); vc.restore();
+  if (!calm.matches) { vc.setTransform(C); lifeOf(room.scene, 'front', vc, clock, pace * (1 - still * 0.7), seen(cam)); }
   if (bits.length) drawBits(C);
   if (ptr && toolOn()) drawTool();
-  dirty = false;
+  dirty = magic(vc, dt);
+  /* slow phones get fewer flakes and petals */
+  if (!painted) { spent += (performance.now() - now - spent) * 0.05; pace = clamp(pace + (spent > 13 ? -0.02 : spent < 7 ? 0.01 : 0), 0.3, 1); }
 }
 /* a faint reflection on polished floors */
 function mirrorFloor(C, S, sc) {
@@ -384,11 +407,11 @@ function options(list, get, set, crop, o = {}) {
     cv.width = px; cv.height = py; cv.setAttribute('aria-hidden', 'true');
     b.append(cv, el('span', '', d.n)); g.append(b);
     if (get) syncs.push(() => b.setAttribute('aria-pressed', String(get(G.look) === id)));
-    thumbs.push({ el: b, sig: '', make: () => { const l = clone(G.look); if (!get || get(l) !== id) set(l, id, d); if (o.prep) o.prep(l); return l; }, paint: l => {
+    thumbs.push({ el: b, sig: '', make: () => { const l = clone(G.look); if (!get || get(l) !== id) set(l, id, d); if (o.prep) o.prep(l); return lookNow(l); }, paint: l => {
       const c = cv.getContext('2d', { willReadFrequently: false }), [x, y, s] = typeof crop === 'function' ? crop() : crop, k = py / s, m = s * px / py / 2; backing(c, px, py, sub[tab] === 'back');
       if (o.scene) { c.setTransform(k, 0, 0, k, px / 2 - x * k, py / 2 - y * k); ZOOM = k; SCENES[sceneOf(l)].draw(c, x - m, y - s / 2, x + m, y + s / 2, { col: client().bg }); }
-      c.setTransform(k, 0, 0, k, px / 2 - x * k, py / 2 - y * k); drawPerson(c, client(), l);
-    } });
+      c.setTransform(k, 0, 0, k, px / 2 - x * k, py / 2 - y * k); drawPerson(c, client(), l, {}, o.scene ? sceneOf(l) : 'studio');
+    }, scene: o.scene && (l => sceneOf(l)) });
   }
 }
 /* rows of colors. kind sets what they look like: hair, stick, pan, polish, cloth or lens */
@@ -451,8 +474,9 @@ function wearTheme(l, id, t) {
   o.full = t.full ? it(t.full) : null; if (t.top) o.top = it(t.top); if (t.bottom) o.bottom = it(t.bottom); o.layer = t.layer ? it(t.layer) : { id: 'none' };
   l.shoes = it(t.shoes); l.socks = t.socks ? { id: t.socks[0], c: t.socks[1] } : { id: 'none', c: l.socks.c || '#fffaf7' };
   for (const k of Object.keys(EXTRAS)) l.extras[k] = t.x[k] ? it(t.x[k]) : { id: 'none' };
-  l.scene = t.scene; l.theme = id;
+  l.scene = t.scene; l.theme = id; const [p, m] = THEMEPOSE[id] || []; l.pose = p || 'classic'; l.mood = m || 'calm';
 }
+const THEMEPOSE = { carpet: ['hips', 'soft'], sixties: ['peace', 'smile'], disco: ['cheer', 'smile'], wedding: ['easy', 'soft'], princess: ['clasp', 'dream'], fairy: ['tada', 'soft'], punk: ['hips', 'side'], stage: ['classic', 'side'], boss: ['classic', 'soft'], paris: ['easy', 'side'], beach: ['wave', 'smile'], court: ['thumb', 'smile'], street: ['peace', 'side'], ranch: ['hips', 'wink'], snow: ['cheer', 'laugh'], santa: ['wave', 'laugh'], birthday: ['wave', 'laugh'], spooky: ['tada', 'side'], sleep: ['back', 'dream'], flapper: ['tada', 'kiss'] };
 const LENGTHS = [['Ear', 140], ['Jaw', 168], ['Chin', 192], ['Shoulder', 244], ['Chest', 318], ['Waist', 424], ['Hips', 545]];
 const PUFFS = [['Close', 64], ['Short', 74], ['Medium', 86], ['Big', 104], ['Huge', 128]];
 function toLength(y) {
@@ -550,11 +574,14 @@ const MENU = {
       swatches('Color', FABC, () => G.look.socks.c, v => change(l => { l.socks.c = v; }), { show: () => G.look.socks.id !== 'none' });
     }],
   } },
-  extras: { n: 'Extras', g: { hat: ['Hats & bows', extra('hat')], glasses: ['Glasses', extra('glasses')], ear: ['Earrings', extra('ear')], neck: ['Necklaces', extra('neck')], wrist: ['Wrists & gloves', extra('wrist')], bag: ['Bags & props', extra('bag')], back: ['Wings', extra('back')], scene: ['Places', () => options(SCENES, sceneOf, (l, id) => { l.scene = id; }, [0, 470, 1080], { scene: 1, sound: 'wow' })] } },
+  extras: { n: 'Extras', g: {
+    pose: ['Poses', () => options(POSES, l => l.pose || 'classic', (l, id) => { l.pose = id; }, [0, 262, 590])],
+    mood: ['Expressions', () => options(MOODS, l => l.mood || 'calm', (l, id) => { l.mood = id; }, [0, 124, 176])],
+    hat: ['Hats & bows', extra('hat')], glasses: ['Glasses', extra('glasses')], ear: ['Earrings', extra('ear')], neck: ['Necklaces', extra('neck')], wrist: ['Wrists & gloves', extra('wrist')], bag: ['Bags & props', extra('bag')], back: ['Wings', extra('back')], scene: ['Places', () => options(SCENES, sceneOf, (l, id) => { l.scene = id; }, [0, 470, 1080], { scene: 1, sound: 'wow' })] } },
 };
 function strip(bar, cls, entries, cur, go) {
   bar.replaceChildren(...entries.map(([id, n, ic]) => {
-    const b = btn(cls, null, () => { go(id); ptr = null; menu(); if (aimed !== JSON.stringify(viewBox())) aim(); const p = bar.querySelector('[aria-pressed=true]'); p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+    const b = btn(cls, null, () => { go(id); ptr = null; if (G.look.pose || G.look.mood || has(G.look.extras, 'glasses')) figDirty = 2; menu(); if (aimed !== JSON.stringify(viewBox())) aim(); const p = bar.querySelector('[aria-pressed=true]'); p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest', inline: 'center' }); });
     if (ic) b.append(icon(ic)); b.append(el('span', '', n)); b.setAttribute('aria-pressed', String(id === cur)); return b;
   }));
 }
@@ -590,7 +617,7 @@ function drawThumbs() {
 let scrollT; box_.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(drawThumbs, 60); }, true);
 
 /* ---------- the visit ---------- */
-function portrait(cv, i, look, px = 112) { cv.width = cv.height = px; const c = cv.getContext('2d'), k = px / 190; backing(c, px); c.setTransform(k, 0, 0, k, px / 2, px / 2 - 124 * k + liftOf(look) * k); drawPerson(c, CLIENTS[i], look, { smile: 0.4 }); }
+function portrait(cv, i, look, px = 112) { cv.width = cv.height = px; const c = cv.getContext('2d'), k = px / 190; backing(c, px); c.setTransform(k, 0, 0, k, px / 2, px / 2 - 124 * k + liftOf(look) * k); drawPerson(c, CLIENTS[i], look, { smile: 0.4 }, 'studio'); }
 function card() {
   const c = client(); $('name').textContent = c.name; $('say').textContent = c.say; view.setAttribute('aria-label', c.name + ' standing in the salon');
   portrait($('face'), G.i, startLook(c));
@@ -600,15 +627,16 @@ function visit(i, look) {
   undo = []; $('undo').disabled = true; smileTo = 0; forced = null; bits = []; tab = 'hair'; sub.hair = 'style'; figDirty = 2;
   card(); menu(); if (room.scene !== sceneOf(G.look) || room.who !== i) paintRoom(); aim(); save(); tone('wow');
 }
-const next = () => visit((G.i + 1) % CLIENTS.length);
+const next = () => curtain(() => visit((G.i + 1) % CLIENTS.length));
 function people() {
   $('people').replaceChildren(...CLIENTS.map((c, i) => {
-    const cv = el('canvas'), b = btn('person', null, () => { $('peopleBox').close(); if (i !== G.i) visit(i); });
+    const cv = el('canvas'), b = btn('person', null, () => { $('peopleBox').close(); if (i !== G.i) curtain(() => visit(i)); });
     b.setAttribute('aria-pressed', String(i === G.i)); b.append(cv, el('span', '', c.name)); setTimeout(() => portrait(cv, i, startLook(c), 160), 30 + i * 24); return b;
   }));
   $('peopleBox').showModal();
 }
 function surprise() {
+  if (SHOW.shut) return;
   const maybe = (p, a, b) => (Math.random() < p ? a() : b), col = a => pick(a)[1], any = o => pick(Object.keys(o)), pal = [col(FABC), col(FABC), col(FABC)];
   const it = (k, c, p) => { const id = pick(Object.keys(WARDROBE[k]).filter(x => x !== 'none')); return { id, c, p: maybe(p, () => pick(PATTERNS)[0], 'solid'), ...maybe(0.25, () => ({ m: pick(['satin', 'velvet', 'leather', 'metal', 'knit']) }), {}) }; };
   change(l => {
@@ -625,7 +653,7 @@ function surprise() {
     };
     l.nails = { s: maybe(0.7, () => any(NAILS), 'none'), c: col(POLISH), a: any(NAILART) };
     l.outfit = { full: whole ? it('full', pal[0], 0.35) : null, top: it('top', pal[0], 0.4), bottom: it('bottom', pal[1], 0.2), layer: maybe(whole ? 0.1 : 0.32, () => it('layer', pal[2], 0.15), { id: 'none' }) };
-    l.shoes = { id: any(SHOES), c: pick(pal), p: 'solid' }; l.socks = { id: maybe(0.55, () => any(SOCKS), 'none'), c: col(FABC) }; l.theme = null;
+    l.shoes = { id: any(SHOES), c: pick(pal), p: 'solid' }; l.socks = { id: maybe(0.55, () => any(SOCKS), 'none'), c: col(FABC) }; l.theme = null; l.pose = any(POSES); l.mood = maybe(0.7, () => any(MOODS), 'calm');
     for (const k of Object.keys(EXTRAS)) {
       const id = maybe({ hat: 0.32, wrist: 0.3, bag: 0.25, back: 0.05 }[k] || 0.42, () => any(EXTRAS[k]), 'none'), d = EXTRAS[k][id];
       l.extras[k] = d.d ? { id, c: Math.random() < 0.6 ? d.d : pick(pal), p: d.p || 'solid' } : { id };
@@ -637,6 +665,7 @@ function surprise() {
 /* ---------- magazine covers and the lookbook ---------- */
 function lines(c, text, w) { const out = ['']; for (const t of text.split(' ')) { const tryIt = (out[out.length - 1] + ' ' + t).trim(); if (c.measureText(tryIt).width > w && out[out.length - 1]) out.push(t); else out[out.length - 1] = tryIt; } return out; }
 const DISPLAY = 'Shrikhand, "Cooper Black", Georgia, serif', TEXT = '"Albert Sans", "Segoe UI", sans-serif';
+const covers = new Map(); /* covers on the page, painted again when their place arrives */
 /* w and h are the size on the page; k is how many real pixels each of those gets */
 function cover(cv, entry, w, h, k = Math.min(2, devicePixelRatio || 1)) {
   const c = cv.getContext('2d'), cl = CLIENTS[entry.i], l = entry.look, close = entry.crop === 'close', u = (w * k) / 300, X = close ? 22 : 26;
@@ -644,13 +673,13 @@ function cover(cv, entry, w, h, k = Math.min(2, devicePixelRatio || 1)) {
   const up = liftOf(l), top_ = close ? -118 - up : -160, s = cv.height / ((close ? 600 : 1014) - (close ? up : 0) - top_), ox = cv.width / 2 + (close ? 14 : X) * u, oy = -top_ * s, sc = SCENES[l.scene];
   c.setTransform(s, 0, 0, s, ox, oy); c.lineCap = c.lineJoin = 'round'; ZOOM = s;
   (sc || SCENES.studio).draw(c, -ox / s, top_, (cv.width - ox) / s, top_ + cv.height / s, { col: cl.bg });
-  c.setTransform(s, 0, 0, s, ox, oy); glow(c, 0, FLOOR + 5, 100, 13, '#1a040c', 0.5);
+  c.setTransform(s, 0, 0, s, ox, oy); footing(c); lifeOf(l.scene, 'back', c, 7 + entry.i * 3.7); for (const q of covers.keys()) if (!q.isConnected) covers.delete(q); covers.set(cv, [entry, w, h, k]);
   /* masthead behind the head */
-  const deep = !sc || l.scene === 'studio' || l.scene === 'cafe' || l.scene === 'garden'; c.setTransform(u, 0, 0, u, 0, 0); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  const deep = !sc || l.scene === 'studio' || ['cafe', 'garden', 'beach'].includes(l.scene); c.setTransform(u, 0, 0, u, 0, 0); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   c.font = `400 57px ${DISPLAY}`; c.fillStyle = deep ? '#a5173a' : '#fff4ea'; c.shadowColor = deep ? 'rgba(255,255,255,.35)' : 'rgba(30,2,14,.5)'; c.shadowBlur = 8 * u; c.fillText('Cherry Bob', 150, 56, 284); c.shadowBlur = 0; c.shadowColor = 'transparent';
-  c.setTransform(s, 0, 0, s, ox, oy); drawPerson(c, cl, l, { smile: 0.75 });
+  c.setTransform(s, 0, 0, s, ox, oy); drawPerson(c, cl, l, { smile: 0.75, hip: 5 }, sceneOf(l)); if (!close) { c.setTransform(s, 0, 0, s, ox, oy); lifeOf(l.scene, 'front', c, 7 + entry.i * 3.7, 0.5); }
   /* cover lines */
-  const H0 = cv.height / u; c.setTransform(u, 0, 0, u, 0, 0); c.fillStyle = grad(c, 0, H0 * 0.55, 0, H0, [[0, 'rgba(36,2,16,0)'], [1, 'rgba(36,2,16,.62)']]); c.fillRect(0, H0 * 0.55, 300, H0 * 0.45); if (!close) { c.fillStyle = grad(c, 0, 0, 130, 0, [[0, 'rgba(36,2,16,.42)'], [1, 'rgba(36,2,16,0)']]); c.fillRect(0, 74, 130, H0); }
+  const H0 = cv.height / u; c.setTransform(u, 0, 0, u, 0, 0); c.fillStyle = grad(c, 0, H0 * 0.55, 0, H0, [[0, 'rgba(36,2,16,0)'], [1, 'rgba(36,2,16,.62)']]); c.fillRect(0, H0 * 0.55, 300, H0 * 0.45); if (!close) { c.save(); c.translate(0, 172); c.scale(1, 1.05); c.fillStyle = halo(c, 0, 0, 132, [[0, 'rgba(36,2,16,.5)'], [0.5, 'rgba(36,2,16,.3)'], [1, 'rgba(36,2,16,0)']]); c.fillRect(0, -140, 140, 280); c.restore(); }
   c.textAlign = 'left'; c.shadowColor = 'rgba(30,2,14,.6)'; c.shadowBlur = 5 * u; c.fillStyle = '#fff4ea';
   const o = l.outfit, wearing = o.full ? WARDROBE.full[o.full.id].n : WARDROBE.top[o.top.id].n, items = [HAIR[l.hair.style].n, wearing, SHOES[l.shoes.id].n]; c.font = `700 11.500px ${TEXT}`; const yay = lines(c, cl.yay, close ? 200 : 104); let y = H0 - 18 - (yay.length - 1) * 14;
   yay.forEach((t, i) => c.fillText(t, 14, y + i * 14)); y -= 19; c.font = `400 31px ${DISPLAY}`; c.fillStyle = '#ffdf97'; c.fillText(cl.name, 13, y, 200);
@@ -661,6 +690,7 @@ const crops = (box, e, draw) => { box.replaceChildren(...[['full', 'Full length'
 const bigCover = () => { const h = Math.min(400, innerHeight * 0.5); return [Math.round(h * 0.75), Math.round(h)]; };
 let shown = null;
 function finish() {
+  if (SHOW.shut) return;
   $('done').disabled = true; tone('done');
   smileTo = 1; forced = 'full'; ptr = null; aim(); saveNow();
   const id = 'v' + G.visit, k = G.book.findIndex(b => b.id === id), entry = { id, i: G.i, look: clone(G.look), ...(k >= 0 && G.book[k].crop ? { crop: G.book[k].crop } : {}) };
@@ -687,7 +717,7 @@ function openBook() {
   g.replaceChildren(...G.book.map(e => {
     const cv = el('canvas'), name = CLIENTS[e.i].name, b = btn('mag', null, () => {
       const draw = () => cover($('oneShot'), e, ...bigCover()); shown = e; g.hidden = true; one.hidden = false; draw(); crops($('oneCrop'), e, draw); $('bookBox').scrollTop = 0;
-      $('again').onclick = () => { $('bookBox').close(); const l = clone(e.look); if (!playing) play(); visit(e.i, l); };
+      $('again').onclick = () => { $('bookBox').close(); const l = clone(e.look); if (!playing) { play(); visit(e.i, l); } else curtain(() => visit(e.i, l)); };
       $('toss').onclick = () => { G.book = G.book.filter(x => x !== e); count(); save(); openBook(); };
     });
     b.setAttribute('aria-label', name + '’s cover'); cv.width = 120; cv.height = 160; b.append(cv); todo.push(() => cover(cv, e, 120, 160)); return b;
@@ -700,7 +730,7 @@ $('closeBook').onclick = () => $('bookBox').close(); $('closePeople').onclick = 
 $('who').onclick = people; $('next').onclick = next; $('surprise').onclick = surprise; $('done').onclick = finish;
 $('undo').onclick = () => {
   if (!undo.length) return;
-  G.look = JSON.parse(undo.pop()); $('undo').disabled = !undo.length; touched(); tone('tap');
+  react(); G.look = JSON.parse(undo.pop()); $('undo').disabled = !undo.length; touched(); tone('tap');
   if (tab === 'cut') menu();
 };
 const soundText = () => { $('sound').replaceChildren(icon(G.sound ? 'sound' : 'mute')); $('sound').setAttribute('aria-label', G.sound ? 'Turn sound off' : 'Turn sound on'); $('sound').title = G.sound ? 'Sound on' : 'Sound off'; };
@@ -715,15 +745,28 @@ $('home').hidden = !own || installed;
 $('home').onclick = async () => { if (installer) { installer.prompt(); installer = null; } else $('homeBox').showModal(); };
 for (const id of ['keep', 'keep2']) {
   $(id).hidden = !own;
-  $(id).onclick = () => {
-    const cv = document.createElement('canvas'); cover(cv, shown, 600, 800, 2);
-    cv.toBlob(async b => {
-      const name = 'cherry-bob-' + CLIENTS[shown.i].name.toLowerCase() + '.png', file = new File([b], name, { type: 'image/png' });
-      if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} return; }
-      const a = el('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }, 'image/png');
+  $(id).onclick = async () => {
+    const cv = document.createElement('canvas'), e = shown; cover(cv, e, 600, 800, 2); covers.delete(cv);
+    const wait = PIC[sceneOf(e.look)] && PIC[sceneOf(e.look)].m; if (wait && !wait.ok) { await wait.ready; cover(cv, e, 600, 800, 2); covers.delete(cv); }
+    /* opened straight from a folder, browsers do not let a page save its pictures: use the painted place then */
+    try { cv.getContext('2d').getImageData(0, 0, 1, 1); } catch { cv.width = 1; const c2 = document.createElement('canvas'); PIC.off = true; cover(c2, e, 600, 800, 2); PIC.off = false; covers.delete(c2); send(c2, e); return; }
+    send(cv, e);
   };
 }
+function send(cv, e) {
+  cv.toBlob(async b => {
+    const name = 'cherry-bob-' + CLIENTS[e.i].name.toLowerCase() + '.png', file = new File([b], name, { type: 'image/png' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} return; }
+    const a = el('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, 'image/png');
+}
+
+/* a place has arrived: paint it into the stage, the menus and any covers in sight */
+onPlace = id => {
+  if (!G) return; if (room && room.scene === id) paintRoom();
+  let menus = false; for (const n of thumbs) if (n.scene && n.scene(n.make()) === id) { n.sig = ''; menus = true; } if (menus && playing) drawThumbs();
+  for (const [cv, a] of covers) if (!cv.isConnected) covers.delete(cv); else if (sceneOf(a[0].look) === id) requestAnimationFrame(() => { if (cv.isConnected) cover(cv, ...a); });
+};
 
 /* ---------- start ---------- */
 function play() { if (playing) return; playing = true; document.body.classList.remove('intro'); smileTo = 0; menu(); resize(); }
@@ -736,6 +779,7 @@ function start(d) {
   let first = true; new ResizeObserver(() => { if (first) { first = false; return; } resize(); step(performance.now()); }).observe(stage);
   if (document.fonts) document.fonts.ready.then(() => { if (G.look.scene === 'city') paintRoom(); });
   requestAnimationFrame(frame);
+  setTimeout(() => { for (const id of Object.keys(SCENES)) picture(id, 's'); }, 2500); /* the small pictures of every place, so menus are ready */
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => (G ? { ...G, on: playing } : {}));

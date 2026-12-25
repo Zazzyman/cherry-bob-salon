@@ -109,17 +109,21 @@ function gem(c, x, y, r, col) {
 
 /* ribbon of changing width around a line of points */
 function limb(pts, w, round) {
-  const A = [], B = [], n = pts.length - 1;
+  const A = [], B = [], n = pts.length - 1, long = n > 7;
+  /* on the inside of a sharp bend the edge would fold over itself: leave those points out */
+  const put = (S, x, y, dx, dy, end) => { const q = S[S.length - 1]; if (long && q && (x - q[0]) * dx + (y - q[1]) * dy <= 0) { if (end) S[S.length - 1] = [x, y]; return; } S.push([x, y]); };
   pts.forEach(([x, y], i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)];
     const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, r = w(i / n);
-    A.push([x - (dy / l) * r, y + (dx / l) * r]); B.push([x + (dy / l) * r, y - (dx / l) * r]);
+    put(A, x - (dy / l) * r, y + (dx / l) * r, dx, dy, i === n); put(B, x + (dy / l) * r, y - (dx / l) * r, dx, dy, i === n);
   });
   const p = new Path2D();
-  A.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
-  if (round) { const e = B[n], q = pts[n], z = pts[n - 1], l = Math.hypot(q[0] - z[0], q[1] - z[1]) || 1, r = w(1), ux = ((q[0] - z[0]) / l) * r * 1.3, uy = ((q[1] - z[1]) / l) * r * 1.3; p.bezierCurveTo(A[n][0] + ux, A[n][1] + uy, e[0] + ux, e[1] + uy, e[0], e[1]); }
-  for (let i = n; i >= 0; i--) p.lineTo(B[i][0], B[i][1]);
-  if (w(0) > 2) { const [x, y] = pts[0], a = Math.atan2(B[0][1] - y, B[0][0] - x); p.arc(x, y, w(0), a, a + Math.PI, true); }
+  /* long limbs get a smooth edge, short ones straight pieces */
+  const run = Q => { const m = Q.length - 1; if (!long || m < 3) { for (let i = 1; i <= m; i++) p.lineTo(Q[i][0], Q[i][1]); return; } for (let i = 1; i < m; i++) p.quadraticCurveTo(Q[i][0], Q[i][1], i === m - 1 ? Q[m][0] : (Q[i][0] + Q[i + 1][0]) / 2, i === m - 1 ? Q[m][1] : (Q[i][1] + Q[i + 1][1]) / 2); };
+  p.moveTo(A[0][0], A[0][1]); run(A); B.reverse();
+  if (round) { const e = B[0], a = A[A.length - 1], q = pts[n], z = pts[n - 1], l = Math.hypot(q[0] - z[0], q[1] - z[1]) || 1, r = w(1), ux = ((q[0] - z[0]) / l) * r * 1.3, uy = ((q[1] - z[1]) / l) * r * 1.3; p.bezierCurveTo(a[0] + ux, a[1] + uy, e[0] + ux, e[1] + uy, e[0], e[1]); }
+  p.lineTo(B[0][0], B[0][1]); run(B);
+  if (w(0) > 2) { const [x, y] = pts[0], z = B[B.length - 1], a = Math.atan2(z[1] - y, z[0] - x); p.arc(x, y, w(0), a, a + Math.PI, true); }
   p.closePath();
   return p;
 }
@@ -233,7 +237,7 @@ const MATS = {
   velvet: { n: 'Velvet', hi: 0.15, lo: 1.45, rim: 0.32 },
   leather: { n: 'Leather', hi: 1.3, lo: 1.25, sheen: 0.32, sharp: 1 },
   metal: { n: 'Metallic', hi: 1.8, lo: 1.4, sheen: 0.72, sharp: 1 },
-  denim: { n: 'Denim', hi: 0.4, lo: 1, tex: 'twill' },
+  denim: { n: 'Denim', hi: 0.2, lo: 1, tex: 'twill' },
   knit: { n: 'Knit', hi: 0.4, lo: 1, tex: 'rib' },
   tulle: { n: 'Tulle', hi: 0.8, lo: 0.7, see: 0.8 },
 };
@@ -268,7 +272,7 @@ function leaf(d, w) {
 }
 /* a fold in the cloth: a soft valley with a lit ridge beside it */
 function crease(c, d, F, w = 6, a = 0.22) {
-  const L = leaf(d, w * 1.5); a *= 4 / L.length; /* close up, more and fainter layers keep the fold smooth */
+  const L = leaf(d, w * 2.1); a *= 2 / L.length; /* close up, more and fainter layers keep the fold smooth */
   c.fillStyle = alpha(SHADE, a * 0.36 * F.m.lo); L.forEach(p => c.fill(p));
   c.save(); c.translate(-w * 0.5, -w * 0.34); c.fillStyle = alpha('#ffffff', a * 0.27 * F.m.hi); L.forEach(p => c.fill(p)); c.restore();
 }

@@ -13,7 +13,7 @@ The lookbook is saved in the browser you play in. It is not sent anywhere. On an
 
 ## How it is made
 
-Plain HTML, CSS and JavaScript with nothing to install or build. Every picture is drawn by code on a canvas.
+Plain HTML, CSS and JavaScript with nothing to install or build. The clients, clothes and hair are drawn by code on a canvas and then lit with WebGL to match the place they stand in. The nine places were modeled in code and rendered once, light ray by light ray, into the pictures in `rooms/`.
 
 | File | What it holds |
 | --- | --- |
@@ -22,7 +22,11 @@ Plain HTML, CSS and JavaScript with nothing to install or build. Every picture i
 | `data.js` | Colors, clients and themes |
 | `paint.js` | Brushes, prints and fabrics |
 | `body.js`, `hair.js`, `clothes.js`, `extras.js` | The client and everything they wear |
-| `rooms.js` | The salon and the other places |
+| `poses.js` | Poses and facial expressions |
+| `magic.js` | The sweep of light, reactions and curtains |
+| `light.js` | The light on the client: shape, shadow, folds and glow |
+| `places.js`, `soft.js`, `rooms/` | The rendered places, and what moves in them |
+| `rooms.js` | Simple painted places, used if the pictures cannot load |
 
 To run it on a computer, open `index.html` in a browser.
 

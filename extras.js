@@ -184,11 +184,11 @@ const liftOf = look => SHOES[look.shoes.id].lift * BS;
 const PAINT = {
   back(c, cl, look) { const X = look.extras, w = has(X, 'back'), t = has(X, 'hat'); if (w) { const F = cloth(X.back, w.m); inBody(c, () => { MAT = F.m; w.draw(c, F); MAT = MATS.cotton; }); } drawHairBack(c, look.hair); if (t && t.back) t.back(c, cloth(X.hat, t.m), hairRise(look.hair)); },
   body(c, cl, look, see) {
-    const b = bodyOf(cl), X = look.extras, O = look.outfit, low = !see || see[1] > bodyY(440), n = has(X, 'neck'), g = O.layer && WARDROBE.layer[O.layer.id], bag = has(X, 'bag');
+    const b = posed(cl, look), X = look.extras, O = look.outfit, low = !see || see[1] > bodyY(440), n = has(X, 'neck'), g = O.layer && WARDROBE.layer[O.layer.id], bag = has(X, 'bag');
     inBody(c, () => {
       for (const s of [-1, 1]) drawArm(c, cl, look, b, s);
       if (low) drawLegs(c, cl, look, b);
-      drawTorso(c, cl, b); drawClothes(c, look, b);
+      drawTorso(c, cl, b, look); drawClothes(c, look, b);
       if (n) { const F = cloth(X.neck, n.m); EDGE = 9; MAT = F.m; group(c, q => n.draw(q, F, b), 2, 0.3); MAT = MATS.cotton; EDGE = 17; }
       if (g && g.draw) wear(c, b, 'layer', O.layer);
       if (bag) { const e = b.arms[-1][30], F = cloth(X.bag, bag.m); EDGE = 12; MAT = F.m; group(c, q => { q.translate(e[0] - 5, e[1] + 27); bag.draw(q, F); }, 6, 0.4); MAT = MATS.cotton; EDGE = 17; }
@@ -207,13 +207,26 @@ const PAINT = {
 /* paint the sheets for one view. hairOnly repaints just the hair, for smooth cutting */
 const copyTo = (g, cv) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(cv, 0, 0); g.globalCompositeOperation = 'source-over'; };
 const slit = (g, T, x) => { if (!x) return; g.setTransform(T); g.beginPath(); g.rect(x[0], -400, x[1] - x[0], 2000); g.clip(); };
-function paintSheets(L, cl, look, T, see, hairOnly) {
-  const lift = liftOf(look);
+const LEGGY = ['jump', 'tux', 'dung', 'romper', 'onesh', 'pj'], SKIRTY = /skirt|mini|tutu|pleat|circle|pencil|maxi|midi|kilt|tulle|wrap/i;
+function legsShow(look) { const O = look.outfit; if (O.full) return LEGGY.includes(O.full.id); const w = WARDROBE.bottom[O.bottom.id]; return !SKIRTY.test(O.bottom.id + ' ' + w.n); }
+/* a small picture of where there is cloth (not skin), so only cloth gets folds */
+function clothMap(cv, cl, look, b, T, lift) {
+  const k = 4, w = Math.ceil(cv.width / k), h = Math.ceil(cv.height / k), g = sheet(w, h), q = sheet(w, h), was = [FINE, ZOOM, SLICE], M = new DOMMatrix([1 / k, 0, 0, 1 / k, 0, 0]).multiply(T).translate(0, -lift); FINE = false; SLICE = null; ZOOM = Math.hypot(M.a, M.b);
+  for (const z of [g, q]) { z.setTransform(M); z.lineJoin = z.lineCap = 'round'; }
+  inBody(q, () => drawForearms(q, cl, look, b));
+  inBody(g, () => { for (const s of [-1, 1]) sleevesOf(look).forEach(([o, F]) => { MAT = F.m; if (o.arm) o.arm(g, b, s, F); else sleeve(g, b, s, o.sl, F); }); MAT = MATS.cotton; drawClothes(g, look, b); const y = look.outfit.layer && WARDROBE.layer[look.outfit.layer.id]; if (y && y.draw) wear(g, b, 'layer', look.outfit.layer); });
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out'; g.drawImage(q.canvas, 0, 0); g.globalCompositeOperation = 'source-over'; giveBack(q); [FINE, ZOOM, SLICE] = was; return g;
+}
+/* scene: light the person for that place (menus leave it out) */
+function paintSheets(L, cl, look, T, see, hairOnly, scene) {
+  const lift = liftOf(look), b = posed(cl, look), shape = [b.bust, b.bu, legsShow(look) ? 1 : 0, b.hi], band = SLICE && [SLICE[0] - 22, SLICE[1] + 22];
+  let wool = scene && !hairOnly ? clothMap(L.body.canvas, cl, look, b, T, lift) : null;
   for (const k of hairOnly ? ['back', 'front'] : Object.keys(PAINT)) {
-    const g = L[k]; g.save(); slit(g, T, SLICE); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-    ZOOM = Math.hypot(T.a, T.b); g.setTransform(T); g.translate(0, -lift); g.lineJoin = g.lineCap = 'round'; PAINT[k](g, cl, look, see); g.restore();
+    const g = L[k + 'R'] || L[k], wl = k === 'body' ? wool : null; g.save(); slit(g, T, SLICE); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    ZOOM = Math.hypot(T.a, T.b); g.setTransform(T); g.translate(0, -lift); g.lineJoin = g.lineCap = 'round'; PAINT[k](g, cl, look, see); g.restore(); if (scene || g !== L[k]) LIGHT.sheet(g.canvas, L[k], T, scene, k, lift, shape, wl && wl.canvas, band); if (wl) { giveBack(wl); wool = null; }
   }
-  for (const k of ['back', 'body', 'head']) { L[k].save(); slit(L[k], T, SLICE); }
+  for (const k of ['back', 'body', 'head']) { L[k].save(); slit(L[k], T, L.backR ? band : SLICE); }
+  if (!hairOnly) castOn(L.body, L.head.canvas, 13, 4, 17, 0.5);
   if (L.body0) for (const k of ['body', 'head']) hairOnly ? copyTo(L[k], L[k + '0'].canvas) : copyTo(L[k + '0'], L[k].canvas);
   for (const k of ['body', 'head']) L[k].setTransform(T);
   castOn(L.head, L.front.canvas, 6, 1.5, 5, 0.42); castOn(L.body, L.front.canvas, 8, 3, 6, 0.36);
@@ -221,18 +234,32 @@ function paintSheets(L, cl, look, T, see, hairOnly) {
   for (const k of ['back', 'body', 'head']) L[k].restore();
 }
 const STILL = { lean: 0, rise: 0, tilt: 0 };
+/* weight on one hip: the body bends sideways between the neck and the feet, which both stay where they are, and the chest fills with air */
+const HIPS = y => (y < 218 || y > 935 ? 0 : y < 540 ? Math.sin((Math.PI / 2) * (y - 218) / 322) ** 2 : (935 - y) / 395);
+let bent = null;
+function bend(cv, T, lift, hip, air) {
+  bent = bent || document.createElement('canvas'); const w = cv.width, h = cv.height; if (bent.width !== w || bent.height !== h) { bent.width = w; bent.height = h; }
+  const g = bent.getContext('2d'), at = y => (y - T.f) / T.d + lift, off = y => { const Y = at(y); return [hip * HIPS(Y) * T.a, air * Math.exp(-(((Y - 318) / 74) ** 2))]; };
+  g.imageSmoothingQuality = 'high'; g.clearRect(0, 0, w, h);
+  let y0 = 0, a = off(2);
+  for (let y = 4; ; y += 4) {
+    const b = off(y + 2), end = y >= h; if (!end && Math.abs(b[0] - a[0]) < 0.1 && Math.abs(b[1] - a[1]) * w < 0.2) continue;
+    const y1 = Math.min(y, h), k = 1 + a[1]; g.drawImage(cv, 0, y0, w, y1 - y0, T.e - T.e * k + a[0], y0, w * k, y1 - y0); if (end) break; y0 = y; a = b;
+  }
+  return bent;
+}
 /* lay the sheets (painted for view T) onto a picture seen through camera C */
 function layDown(c, L, cl, look, T, o = {}, pose = STILL, C = T) {
   const lift = liftOf(look), back = T.inverse(), B = C.translate(0, FLOOR).multiply(new DOMMatrix([1, 0, pose.lean, 1 + pose.rise, 0, 0])).translate(0, -FLOOR), nk = 212 - lift, H = B.translate(0, nk).rotate(pose.tilt).translate(0, -nk), Bi = B.multiply(back), Hi = H.multiply(back);
-  c.setTransform(Hi); c.drawImage(L.back.canvas, 0, 0); c.setTransform(Bi); c.drawImage(L.body.canvas, 0, 0); c.setTransform(Hi); c.drawImage(L.head.canvas, 0, 0);
+  const sb = (pose.sway || 0) * 0.7; c.setTransform(sb ? H.multiply(new DOMMatrix([1, 0, sb, 1, -sb * (120 - lift), 0])).multiply(back) : Hi); c.drawImage(L.back.canvas, 0, 0); c.setTransform(Bi); c.drawImage(pose.hip || pose.air ? bend(L.body.canvas, T, lift, pose.hip || 0, pose.air || 0) : L.body.canvas, 0, 0); c.setTransform(Hi); c.drawImage(L.head.canvas, 0, 0);
   ZOOM = Math.hypot(C.a, C.b); c.save(); c.setTransform(H); c.translate(0, -lift); c.lineJoin = c.lineCap = 'round'; drawFeatures(c, cl, look, o); c.restore();
-  c.setTransform(Hi); c.drawImage(L.front.canvas, 0, 0);
+  const sw = pose.sway || 0; c.setTransform(sw ? H.multiply(new DOMMatrix([1, 0, sw, 1, -sw * (120 - lift), 0])).multiply(back) : Hi); c.drawImage(L.front.canvas, 0, 0);
 }
 /* one still picture of a person, straight onto a canvas (menus, portraits, lookbook) */
-function drawPerson(c, cl, look, o = {}) {
+function drawPerson(c, cl, look, o = {}, scene) {
   const w = c.canvas.width, h = c.canvas.height, T = c.getTransform(), k = Math.hypot(T.a, T.b), was = FINE, L = {};
   FINE = k > 0.9; for (const q of Object.keys(PAINT)) L[q] = sheet(w, h);
-  paintSheets(L, cl, look, T, [-T.f / k, (h - T.f) / k]);
-  c.save(); layDown(c, L, cl, look, T, o); c.restore();
+  if (scene) LIGHT.env(scene, tintOf(scene, { col: cl.bg })); paintSheets(L, cl, look, T, [-T.f / k, (h - T.f) / k], false, scene);
+  c.save(); layDown(c, L, cl, look, T, o, o.hip ? { ...STILL, hip: o.hip } : STILL); c.restore();
   for (const q of Object.values(L)) giveBack(q); FINE = was;
 }

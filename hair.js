@@ -65,6 +65,10 @@ function strands(h) {
   if (f === 'other') for (let i = 0; i < 15; i++) { const v = i / 14; out.push({ l: 'g', u: v, y0: 58, max: 164, min: 80, end: 96 + v * 34, k: [[58, -28 + v * 4], [74, -20 + v * 24], [94, -2 + v * 39], [118, 20 + v * 25], [164, 38 + v * 12]] }); }
   if (f === 'peek') for (let i = 0; i < 19; i++) { const v = i / 18; out.push({ l: 'g', u: -v, y0: 57, max: 236, min: 80, end: 150 + v * 40, k: [[57, 27 - v * 4], [74, 16 - v * 24], [96, -4 - v * 36], [130, -12 - v * 39], [170, -20 - v * 33], [236, -30 - v * 24]] }); }
   if (f === 'longside') for (let i = 0; i < 17; i++) { const v = i / 16; out.push({ l: 'g', u: -v, y0: 57, max: 220, min: 80, end: 122 + v * 56, k: [[57, 27 - v * 4], [74, 17 - v * 25], [96, -6 - v * 37], [122, -30 - v * 20], [160, -44 - v * 10], [220, -48 - v * 8]] }); }
+  /* smooth hair gathers into locks: each hair knows its lock (c) and the line down the middle of it (m) */
+  if (S.flow === 'down' && (S.tex === 'str' || S.tex === 'wave') && !S.blunt) for (const [l, n] of [['b', 4], ['f', 3]]) {
+    const own = out.filter(s => s.l === l); own.forEach((s, i) => { const at = l === 'f' ? Math.floor((i % 9) / n) * n + (i < 9 ? 0 : 9) : Math.floor(i / n) * n; s.c = at / n + (l === 'b' ? 9 : 0); s.m = own[Math.min(own.length - 1, at + 1)].k; s.edge = i === at; });
+  }
   colCache.set(k, out);
   return out;
 }
@@ -106,6 +110,11 @@ function strandX(S, col, y, end) {
   const ramp = clamp((y - 118) / 60, 0, 1), s = Math.sign(col.u) || 1;
   if (S.tex === 'wave') x += (S.ridge ? 3.4 : 6.5) * ramp * Math.sin(y / (S.ridge ? 9 : 18) + col.u * 1.4);
   if (S.tex === 'curl') x += 5 * ramp * Math.sin(y / 9 + col.u * 14);
+  if (col.m && end > 215) {
+    const r = clamp((y - 146) / 130, 0, 1), z = clamp((y - end + 120) / 120, 0, 1), wave = S.tex === 'wave';
+    x += (key(col.m, y) - key(col.k, y)) * z * z * (wave ? 0.6 : 0.74); /* the lock closes toward its tip */
+    x += r * ((wave ? 3 : 5) * Math.sin(y / 47 + col.c * 2.4) + 1.3 * Math.sin(y / 27 + col.u * 37));
+  }
   const q = clamp((y - (end - 40)) / 40, 0, 1);
   if (S.tip === 'flip') x += s * 22 * q * q;
   if (S.tip === 'under') x -= s * 13 * q * q;
@@ -123,7 +132,7 @@ function strandFill(c, h, i, y0, end, deep = 0) {
 }
 /* smooth hair: a body of color, then many fine hairs, then light catching the bends */
 function tress(c, h, S, list, deep) {
-  const n = FINE ? 9 : 3, bang = list[0][0].l === 'g', w0 = bang ? 4.6 : S.flow === 'pig' || S.flow === 'side' ? 5.4 : 6, D = new Path2D(), L = new Path2D(), B = new Path2D(), G = [new Path2D(), new Path2D()], tp = S.blunt || h.fringe === 'heavy' && bang ? 8 : 34;
+  const near_ = FINE && ZOOM > 2.6, thin = near_ ? 0.6 : 1, n = near_ ? 19 : FINE ? 9 : 3, bang = list[0][0].l === 'g', w0 = bang ? 4.6 : S.flow === 'pig' || S.flow === 'side' ? 5.4 : 6, D = new Path2D(), L = new Path2D(), B = new Path2D(), G = [new Path2D(), new Path2D()], tp = S.blunt || h.fringe === 'heavy' && bang ? 8 : list[0][0].m ? 62 : 34;
   for (const [s, i, e] of list) {
     const pts = strandPts(S, s, s.y0, e), m = pts.length - 1; if (m < 1) continue;
     const nor = pts.map((_, k) => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(m, k + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dy / l, -dx / l]; });
@@ -137,17 +146,21 @@ function tress(c, h, S, list, deep) {
         const t = k / m, o = off * wid(t) * (S.blunt ? 1 : 1 + 0.25 * t), x = pts[k][0] + nor[k][0] * o, y = pts[k][1] + nor[k][1] * o;
         k ? p.lineTo(x, y) : p.moveTo(x, y);
         if (j % 2 === 0) {
-          const yy = pts[k][1], r2 = rnd(i * 5 + j * 13 + 2), lit = bang ? 1 - Math.abs(t - 0.46 - (r2 - 0.5) * 0.12) / 0.26 : S.tex === 'wave' ? (yy > 112 ? clamp((yy - 112) / 46, 0, 1) * 1.6 - 1.6 + Math.sin(yy / (S.ridge ? 9 : 18) + s.u * 1.4 + 1.2 + (r2 - 0.5) * 1.1) : -1) : 1 - Math.abs(yy - 166 - (r2 - 0.5) * 34) / 40;
+          const yy = pts[k][1], r2 = rnd(i * 5 + j * 13 + 2), lit = bang ? 1 - Math.abs(t - 0.46 - (r2 - 0.5) * 0.12) / 0.26 : S.tex === 'wave' ? (yy > 112 ? clamp((yy - 112) / 46, 0, 1) * 1.6 - 1.6 + Math.sin(yy / (S.ridge ? 9 : 18) + s.u * 1.4 + 1.2 + (r2 - 0.5) * 1.1) : -1) : Math.max(1 - Math.abs(yy - 166 - (r2 - 0.5) * 34) / 40, s.m ? 0.8 - Math.abs(yy - 292 - (r2 - 0.5) * 46 - (s.c % 3) * 9) / 52 : -1);
           for (const g of [0, 1]) { if (lit > (g ? 0.62 : 0.16) + r * 0.22) { if (!open[g]) { const z = was < lit ? clamp(((g ? 0.62 : 0.16) + r * 0.22 - was) / (lit - was), 0, 1) : 1; k ? G[g].moveTo(lerp(px, x, z), lerp(py, y, z)) : G[g].moveTo(x, y); } G[g].lineTo(x, y); open[g] = true; } else { if (open[g]) { const z = clamp((was - (g ? 0.62 : 0.16) - r * 0.22) / (was - lit || 1), 0, 1); G[g].lineTo(lerp(px, x, z), lerp(py, y, z)); } open[g] = false; } }
           was = lit; px = x; py = y;
         }
       }
     }
-    if (own) stroke(c, own, alpha('#fff4e8', 0.12), 0.7);
+    if (own) stroke(c, own, alpha('#fff4e8', 0.12), 0.7 * thin);
   }
   const a = shineA(h.color);
-  stroke(c, B, alpha(h.color, 0.8), 0.9); stroke(c, D, alpha(hairInk(h.color), 0.42), 0.75); stroke(c, L, alpha('#fff0de', a * 0.55), 0.6);
-  const lit = mix(light(h.color, 0.62), '#ffd2a6', 0.3); c.save(); onTop(c); stroke(c, G[0], alpha(lit, a * (deep ? 0.34 : 0.62)), 1.1); stroke(c, G[1], alpha(lit, a * (deep ? 0.4 : 0.95)), 0.8); c.restore();
+  if (list[0][0].m) { /* shade between the locks, and a soft light down the middle of each */
+    const E = new Path2D(), M = new Path2D(); list.forEach(([s, , e], q) => { if (e < 190) return; const p = s.edge && q ? E : !s.edge && list[q - 1] && list[q - 1][0].edge ? M : null; if (p) strandPts(S, s, Math.max(s.y0, 128), e - 6).forEach(([x, y], k) => (k ? p.lineTo(x - 3, y) : p.moveTo(x - 3, y))); });
+    c.save(); onTop(c); for (const [w, t] of [[9, 0.1], [5.5, 0.16], [2.6, 0.26]]) stroke(c, E, alpha(hairInk(h.color), t), w); for (const [w, t] of [[8, 0.05], [4, 0.07]]) stroke(c, M, alpha(light(h.color, 0.7), t + a * 0.08), w); c.restore();
+  }
+  stroke(c, B, alpha(h.color, 0.8), 0.9 * thin); stroke(c, D, alpha(hairInk(h.color), 0.42), 0.75 * thin); stroke(c, L, alpha('#fff0de', a * 0.55), 0.6 * thin);
+  const lit = mix(light(h.color, 0.62), '#ffd2a6', 0.3); c.save(); onTop(c); stroke(c, G[0], alpha(lit, a * (deep ? 0.34 : 0.62)), 1.1 * thin); stroke(c, G[1], alpha(lit, a * (deep ? 0.4 : 0.95)), 0.8 * thin); c.restore();
 }
 /* tight spirals: each turn is a ribbon sweeping across the front, with the far side dark behind it */
 function ringlet(c, h, S, list, deep) {
@@ -229,7 +242,7 @@ function drawStrands(c, h, layer) {
     }
   }
   c.save();
-  if (layer === 'f' && FINE) { /* a few stray hairs keep the outline soft */ const q = new Path2D(); list.forEach(([s, i, e]) => { if (Math.abs(s.u) < 0.95 && i % 3) return; const d = Math.sign(s.u); for (let z = 0; z < 3; z++) { const y0 = lerp(s.y0 + 24, e - 50, rnd(i * 3 + z)), pts = strandPts(S, s, y0, Math.min(e - 4, y0 + 34 + 40 * rnd(i + z * 7))); pts.forEach(([x, y], k) => { const o = d * (4 + (2.2 + 2.4 * rnd(i + z)) * Math.sin((k / pts.length) * Math.PI)); k ? q.lineTo(x + o, y) : q.moveTo(x + o, y); }); } }); stroke(c, q, alpha(h.color, 0.34), 0.5); }
+  if (layer === 'f' && FINE) { /* a few stray hairs keep the outline soft */ const q = new Path2D(); list.forEach(([s, i, e]) => { if (Math.abs(s.u) < 0.95 && i % 3) return; const d = Math.sign(s.u); for (let z = 0; z < 3; z++) { const y0 = lerp(s.y0 + 24, e - 50, rnd(i * 3 + z)), stop = Math.min(e - 4, y0 + 34 + 40 * rnd(i + z * 7)), pts = []; for (let y = y0; y < stop; y += 6) pts.push([strandX(S, s, y, e), y]); pts.forEach(([x, y], k) => { const o = d * (4 + (2.2 + 2.4 * rnd(i + z)) * (ZOOM > 2.6 ? 0.45 : 1) * Math.sin((k / pts.length) * Math.PI)); k ? q.lineTo(x + o, y) : q.moveTo(x + o, y); }); } }); stroke(c, q, alpha(h.color, ZOOM > 2.6 ? 0.26 : 0.34), ZOOM > 2.6 ? 0.26 : 0.5); }
   tress(c, h, S, list, deep); c.restore();
 }
 /* a rounded mass of smooth hair: buns and bubbles */
@@ -304,7 +317,7 @@ function capOf(c, h, cl) {
   const p = P(outer + inner + `${-sx + 1},130Z`);
   if (S.cap === 'coil') { const pf = []; for (let i = 0; i < 30; i++) { const an = Math.PI * (1.0 + i / 29), k = 46 + rnd(i) * 6; pf.push([Math.cos(an) * k, 118 + Math.sin(an) * k * 0.92, 6 + rnd(i + 4) * 2, strandColor(h, 1000 + Math.round(i * 1.3))]); } for (let i = 0; i < 22; i++) { const an = Math.PI * (1.04 + 0.92 * (i / 21)); pf.push([Math.cos(an) * 46, 118 + Math.sin(an) * 40, 4.6, strandColor(h, 1000 + i)]); } c.fillStyle = col; c.fill(p); coils(c, pf, h); return; }
   c.fillStyle = grad(c, 0, top, 0, 132, [[0, light(col, 0.05)], [0.55, col], [1, dark(col, 0.16)]]); c.fill(p);
-  c.save(); c.clip(p); const D = new Path2D(), L = new Path2D(), G = new Path2D(), G2 = new Path2D(), n = FINE ? 62 : 14;
+  c.save(); c.clip(p); const D = new Path2D(), L = new Path2D(), G = new Path2D(), G2 = new Path2D(), near_ = FINE && ZOOM > 2.6, thin = near_ ? 0.62 : 1, n = near_ ? 116 : FINE ? 62 : 14;
   const run = (q, A, i) => { const w = i % 2 ? D : L; w.moveTo(q[0][0], q[0][1]); w.bezierCurveTo(...q[1], ...q[2], ...q[3]); const mid = (A[0] + A[1]) / 2 + (rnd(i) - 0.5) * 0.12, half = (A[1] - A[0]) / 2; for (const [g, z] of [[G, 1.15 - rnd(i + 5) * 0.5], [G2, 0.62 - rnd(i + 9) * 0.4]]) for (let k = 0; k <= 7; k++) { const [x, y] = cub(...q, mid + half * z * (k / 3.5 - 1)); k ? g.lineTo(x, y) : g.moveTo(x, y); } };
   if (slick) for (let i = 0; i < n * 1.6; i++) { const u = -1 + (2 * i) / (n * 1.6 - 1); run([[u * 48, 79 + Math.pow(Math.abs(u), 2.4) * 44], [u * 48, 62 + u * u * 26], [u * 30, 48 + u * u * 8], [u * 6, top - 2]], [0.24, 0.56], i); }
   else {
@@ -312,7 +325,7 @@ function capOf(c, h, cl) {
     for (const s of [-1, 1]) for (let i = 0; i < n; i++) run(line(s, clamp(i / (n - 1) + (rnd(i) - 0.5) * 0.03, 0, 1)), [0.3, 0.55], i);
     strands(h).forEach((q, i) => { if (q.l === 'f' && h.dye[i] && !q.side) { const b = line(Math.sign(q.u), clamp((Math.abs(q.u) - 0.78) / 0.22, 0, 1)); softLine(c, `M${b[0]} C${b[1]} ${b[2]} ${b[3]}`, strandColor(h, i), 7, 1); } });
   }
-  stroke(c, D, alpha(hairInk(col), 0.32), 0.85); stroke(c, L, alpha('#fff0de', a * 0.5), 0.6); stroke(c, G, alpha(mix(light(col, 0.62), '#ffd2a6', 0.3), a * 0.42), 1); stroke(c, G2, alpha(mix(light(col, 0.7), '#ffd2a6', 0.25), a * 0.72), 0.8);
+  stroke(c, D, alpha(hairInk(col), 0.32), 0.85 * thin); stroke(c, L, alpha('#fff0de', a * 0.5), 0.6 * thin); stroke(c, G, alpha(mix(light(col, 0.62), '#ffd2a6', 0.3), a * 0.42), thin); stroke(c, G2, alpha(mix(light(col, 0.7), '#ffd2a6', 0.25), a * 0.72), 0.8 * thin);
   softLine(c, P(outer), hairInk(col), 14, 0.3);
   if (!slick) { softLine(c, `M${part},73 C${part + 1},${lerp(73, top, 0.4)} ${part - 1},${lerp(73, top, 0.7)} ${part - 2},${top + 2}`, hairInk(col), 7, 0.42); stroke(c, `M${part},72 C${part + 1},${lerp(72, top, 0.4)} ${part - 1},${lerp(72, top, 0.66)} ${part - 2},${top + 9 + v * 0.7}`, alpha(mix(cl.skin, col, 0.45), 0.75), 0.9); }
   if (v > 40) for (const y of [0, 17, 34]) softLine(c, `M-54,${top + 40 + y} Q0,${top + 8 + y} 54,${top + 34 + y}`, hairInk(col), 13, 0.26);

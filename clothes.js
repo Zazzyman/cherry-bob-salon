@@ -44,13 +44,15 @@ function straps(c, b, F, x = 30, w = 4) {
 }
 function sleeve(c, b, s, o, F) {
   const n = Math.max(3, Math.round(o.len * 30)), i0 = o.from ? Math.round(o.from * 30) : 0, pts = b.arms[s].slice(i0, n + 1);
-  const w = t => key(b.armW, lerp(o.from || 0, o.len, t)) + lerp(o.w0 ?? 4, o.w1 ?? 4, t) + (o.puff || 0) * Math.sin(Math.PI * Math.min(1, t * 1.05)) + (o.bell ? o.bell * Math.max(0, t - 0.55) * 2.2 : 0);
+  /* at the top the sleeve follows the slope of the shoulder instead of standing above it */
+  const top = 257.5 - slope(b, b.sh - 13), w = t => { const v = wide(t), u = clamp(lerp(o.from || 0, o.len, t) / 0.14, 0, 1); return o.puff > 4 ? v : lerp(Math.min(v, top), v, u * (2 - u)); };
+  const wide = t => key(b.armW, lerp(o.from || 0, o.len, t)) + lerp(o.w0 ?? 4, o.w1 ?? 4, t) + (o.puff || 0) * Math.sin(Math.PI * Math.min(1, t * 1.05)) + (o.bell ? o.bell * Math.max(0, t - 0.55) * 2.2 : 0);
   const p = limb(pts, w); paint(c, p, F.f, F.l);
   c.save(); c.clip(p);
   if (F.m.tex) { c.fillStyle = texture(F.m.tex); c.fill(p); }
   const m = pts.length - 1, at = t => pts[Math.round(clamp(t, 0, 1) * m)], mid = poly(pts.map(([x, y]) => [x - 2.4, y]), false);
   softLine(c, mid, '#ffffff', 9, 0.2 * F.m.hi + (F.m.sheen || 0) * 0.3); if (F.m.sharp) softLine(c, mid, '#ffffff', 3, F.m.sheen * 0.9);
-  if (o.len > 0.6 && !o.from) for (const [t, l] of [[0.44, 12], [0.5, 15], [0.56, 12], [0.3, 9], [0.8, 10], [0.88, 9]]) { const [x, y] = at(t / o.len); crease(c, `M${x + s * l * 0.8},${y - 1} Q${x},${y + 5} ${x - s * l * 0.7},${y - 3}`, F, 4.6, 0.26); }
+  if (o.len > 0.6 && !o.from) for (const [t, l] of [[0.44, 12], [0.5, 15], [0.56, 12], [0.3, 9], [0.8, 10], [0.88, 9]]) { if (b.raised && b.raised[s] && t > 0.25 && t < 0.6) continue; const [x, y] = at(t / o.len); crease(c, `M${x + s * l * 0.8},${y - 1} Q${x},${y + 5} ${x - s * l * 0.7},${y - 3}`, F, 4.6, 0.26); }
   if (o.puff > 4) { const [x, y] = at(0.02); for (let i = -3; i <= 3; i++) crease(c, `M${x + i * 3},${y - 10} q${i * 3},14 ${i * 4 + s * 3},30`, F, 4, 0.2); }
   c.restore();
   if (o.cuff) {
@@ -99,7 +101,7 @@ function pants(b, o) {
     if (y1 > 640) { const kn = Math.max(16.6 * b.lm + g, o.kn || 0); if (y > 540) w = y < 620 ? lerp(key(b.legW, 540) + g, kn, (y - 540) / 80) : lerp(kn, an, t * t * (o.flare ? 1 : 0) + t * (o.flare ? 0 : 1)); if (y > 620) cx = lerp(key(b.legC, 620), cEnd, t); }
     else { const k = (y - 460) / (y1 - 460); w = lerp(w, an, k); }
     if (o.wave && y > 640) w += o.wave * Math.sin(y / 7) * t;
-    let out = cx + w; if (y1 > 640 && (o.kn || 0) > 24) out = Math.max(out, lerp(hw(b, 460) + g, cEnd + an, (y - 460) / (y1 - 460))); if (y1 > 640 && y < 620) out = Math.max(out, lerp(hw(b, 460) + g, key(b.legC, 620) + Math.max(16.6 * b.lm + g, o.kn || 0), Math.pow((y - 460) / 160, 0.85)));
+    let out = cx + w; if (y1 > 640 && (o.kn || 0) > 24) out = Math.max(out, lerp(hw(b, 460) + g, cEnd + an, (y - 460) / (y1 - 460))); if (y1 > 640 && y < 620) out = Math.max(out, y < 484 ? hw(b, y) + g : lerp(hw(b, 484) + g, key(b.legC, 620) + Math.max(16.6 * b.lm + g, o.kn || 0), Math.pow((y - 484) / 136, 1.25)));
     L.push([out, y]); if (y > 496) R.push([Math.max(0.5, cx - w), y]);
     if (y >= y1) break;
   }
@@ -287,7 +289,7 @@ const WARDROBE = {
     } },
     hoodie: { n: 'Hoodie', d: { c: '#c0a7e8', p: 'solid' }, sl: { len: 1, w0: 9, w1: 8, puff: 2, cuff: 4, rib: 1 }, draw(c, b, F) {
       const n = b.nk + 14, p = bodice(b, { n: 24, d: 250, s: b.sh + 5, g0: 10, g1: 9, y1: 438, cut: 'box' }); paint(c, p, F.f, F.l); drape(c, b, F, p);
-      const h = P(`M${-n},206 C${-n - 18},222 ${-n - 14},244 -8,262 Q0,266 8,262 C${n + 14},244 ${n + 18},222 ${n},206 C${n - 4},232 14,246 0,250 C-14,246 ${-n + 4},232 ${-n},206Z`); c.save(); c.translate(0, 3); softLine(c, h, SHADE, 7, 0.3); c.restore(); paint(c, h, F.f, F.l); for (const s of [-1, 1]) { ball(c, s * 9, 257, 2, '#cfd2dc'); stroke(c, `M${s * 9},258 Q${s * 13},276 ${s * 10},${s > 0 ? 290 : 298}`, alpha(F.l, 0.5), 3.4); stroke(c, `M${s * 9},258 Q${s * 13},276 ${s * 10},${s > 0 ? 290 : 298}`, MILK, 2.6); }
+      const k0 = b.nk + 0.5, h = P(`M${-k0},208 C${-k0 - 9},205 ${-n - 9},213 ${-n - 9},224 C${-n - 8},242 -22,258 -8,262 Q0,266 8,262 C22,258 ${n + 8},242 ${n + 9},224 C${n + 9},213 ${k0 + 9},205 ${k0},208 C${k0 + 1},226 13,243 0,249 C-13,243 ${-k0 - 1},226 ${-k0},208Z`); c.save(); c.translate(0, 3); softLine(c, h, SHADE, 7, 0.3); c.restore(); paint(c, h, F.f, F.l); for (const s of [-1, 1]) { ball(c, s * 9, 257, 2, '#cfd2dc'); stroke(c, `M${s * 9},258 Q${s * 13},276 ${s * 10},${s > 0 ? 290 : 298}`, alpha(F.l, 0.5), 3.4); stroke(c, `M${s * 9},258 Q${s * 13},276 ${s * 10},${s > 0 ? 290 : 298}`, MILK, 2.6); }
       const k = P('M-32,376 Q0,380 32,376 L42,424 Q0,430 -42,424Z'); c.save(); c.translate(0, 1); softLine(c, k, SHADE, 5, 0.26); c.restore(); paint(c, k, F.f, F.l); seam(c, 'M-30,380 L-39,420 M30,380 L39,420', F);
     } },
     corset: { n: 'Corset', m: 'satin', d: { c: '#29202b', p: 'solid' }, draw(c, b, F) { corsetTop(c, b, F, 404); } },
@@ -315,13 +317,13 @@ const WARDROBE = {
     pencil: { n: 'Pencil skirt', d: { c: '#29202b', p: 'solid' }, draw(c, b, F) { const o = { shape: 'pencil', y1: 628, H: b.hi - 8, y0: 366 }, p = skirt(b, o); paint(c, p, F.f, F.l); c.save(); c.clip(p); for (const [y, u] of [[452, 1], [470, -1], [500, 1]]) crease(c, `M${u * -b.hi},${y} Q0,${y + 14} ${u * b.hi * 0.6},${y - 4}`, F, 7, 0.24); for (const s of [-1, 1]) softLine(c, `M${s * b.hi * 0.45},440 L${s * b.hi * 0.42},620`, '#ffffff', 16, 0.18 * F.m.hi); softLine(c, 'M0,520 V632', SHADE, 13, 0.24); c.restore(); seam(c, `M14,632 L12,566 M${-b.wa - 3},382 Q0,392 ${b.wa + 3},382`, F); } },
     maxi: { n: 'Maxi skirt', d: { c: '#3bb8bd', p: 'daisy' }, draw(c, b, F) { const o = { y1: 756, H: b.hi + 62 }; paint(c, skirt(b, o), F.f, F.l); folds(c, b, F, o, 9); hemLine(c, b, F, o); belt(c, b, 376, F.c, 4, 11); } },
     cargo: { n: 'Cargo pants', d: { c: '#6d7550', p: 'solid' }, draw(c, b, F) { const o = { y1: 772, kn: 27 * b.lm, an: 21 * b.lm, g: 5, wave: 0.8 }; paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, o); fly(c, b, F); for (const s of [-1, 1]) { c.save(); c.translate(s * (b.hi * 0.72 + 5), 560); pocket(c, -13, 0, 26, 42, F); const f = P('M-14,-3 h28 v13 l-14,4 l-14,-4Z'); paint(c, f, F.f, F.l, 1.6); ball(c, 0, 8, 2.2, '#8b8370'); c.restore(); } } },
-    leggings: { n: 'Leather leggings', m: 'leather', d: { c: '#29202b', p: 'solid' }, draw(c, b, F) { const o = { y1: 766, kn: 17 * b.lm, an: 11 * b.lm, g: 1.6 }; paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, o); belt(c, b, 378, F.c, 2, 11); } },
+    leggings: { n: 'Leather leggings', m: 'leather', d: { c: '#29202b', p: 'solid' }, draw(c, b, F) { const o = { y1: 766, kn: 17 * b.lm, an: 11 * b.lm, g: 1.6 }; c.save(); if (BOOTS) { c.beginPath(); c.rect(-300, 300, 600, BOOTS - 297); c.clip(); } paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, o); c.restore(); belt(c, b, 378, F.c, 2, 11); } },
     joggers: { n: 'Joggers', d: { c: '#9a98a5', p: 'solid' }, draw(c, b, F) { const o = { y1: 752, kn: 26 * b.lm, an: 17 * b.lm, g: 6 }; paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, { ...o, raw: 1 }); belt(c, b, 377, F.c, 5, 13); for (const s of [-1, 1]) { stroke(c, `M${s * 4},384 q${s * 5},14 ${s * 3},30`, MILK, 2.4); const t = Math.max(24, 17 * b.lm + 2), k = P(`M${s * (t - 13)},746 h${s * 26} l${s * -2},20 h${s * -22}Z`); paint(c, k, F.f, F.l); c.save(); c.clip(k); c.fillStyle = texture('rib'); c.fill(k); c.restore(); softLine(c, `M${s * (b.hi + 2)},420 L${s * (b.hi * 0.62 + 21)},600`, SHADE, 4, 0.2); } } },
     bermuda: { n: 'Long shorts', d: { c: '#c49a6a', p: 'solid' }, draw(c, b, F) { const o = { y1: 612, an: b.hi * 0.36 + 17, y0: 368 }; paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, o); fly(c, b, F, 368); for (const s of [-1, 1]) crease(c, `M${s * b.hi * 0.5},400 L${s * (b.hi * 0.36 + 9)},606`, F, 4, 0.36); } },
     tutu: { n: 'Tulle skirt', m: 'tulle', d: { c: '#ff8fb8', p: 'solid' }, draw(c, b, F) { for (const [y1, H, k] of [[604, b.hi + 74, 0.35], [590, b.hi + 68, 0], [560, b.hi + 60, 0.2]]) { const o = { y1, H, shape: 'ball', scallop: 13 }, T = cloth({ c: light(F.c, k) }, 'tulle'); c.globalAlpha = 0.72; paint(c, skirt(b, o), T.f, T.l); c.globalAlpha = 1; folds(c, b, T, o, 15, 0.18); } belt(c, b, 376, dark(F.c, 0.12), 4, 10); } },
     slit: { n: 'Slit skirt', m: 'satin', d: { c: '#1c7f5c', p: 'solid' }, draw(c, b, F) { const o = { y1: 742, H: b.hi + 22 }; group(c, g => { paint(g, skirt(b, o), F.f, F.l); folds(g, b, F, o, 6, 0.22); g.globalCompositeOperation = 'destination-out'; g.fill(P(`M22,478 C32,560 24,660 12,790 L${b.hi + 6},790 C${b.hi},680 54,560 22,478Z`)); }); belt(c, b, 376, F.c, 4, 9); } },
     tiered: { n: 'Tiered skirt', d: { c: '#fffaf7', p: 'roses' }, draw(c, b, F) { for (const [y1, d, n, k] of [[646, 50, 13, 14], [566, 32, 11, 11], [484, 17, 9, 8]]) { const o = { y1, H: b.hi + d, scallop: n }, p = skirt(b, o); c.save(); c.translate(0, 4); softLine(c, p, SHADE, 8, 0.2); c.restore(); paint(c, p, F.f, F.l); folds(c, b, F, o, k); } belt(c, b, 376, F.c, 4, 10); } },
-    denims: { n: 'Denim skirt', m: 'denim', d: { c: '#5a7fb0', p: 'solid' }, draw(c, b, F) { const o = { y1: 540, H: b.hi + 7, hem: 9 }, p = skirt(b, o); paint(c, p, F.f, F.l); c.save(); c.clip(p); c.fillStyle = texture('twill'); c.fill(p); for (const s of [-1, 1]) glow(c, s * b.hi * 0.45, 478, 20, 44, '#ffffff', lum(F.c) < 0.25 ? 0.1 : 0.34); c.restore(); fly(c, b, F, 374, '#e2a54c'); seam(c, 'M0,484 V548', F, '#e2a54c'); if (FINE) { const q = new Path2D(); for (let i = 0; i < 60; i++) { const x = lerp(-o.H, o.H, i / 59); q.moveTo(x, 539 + 4.5 * (1 - (x / o.H) ** 2)); q.lineTo(x + (rnd(i) - 0.5) * 3, 546 + 4.5 * (1 - (x / o.H) ** 2) + rnd(i + 5) * 4); } stroke(c, q, light(F.c, 0.55), 0.9); } } },
+    denims: { n: 'Denim skirt', m: 'denim', d: { c: '#5a7fb0', p: 'solid' }, draw(c, b, F) { const o = { y1: 540, H: b.hi + 7, hem: 9 }, p = skirt(b, o); paint(c, p, F.f, F.l); c.save(); c.clip(p); c.fillStyle = texture('twill'); c.fill(p); for (const s of [-1, 1]) glow(c, s * b.hi * 0.45, 478, 20, 44, '#ffffff', lum(F.c) < 0.25 ? 0.06 : 0.15); c.restore(); fly(c, b, F, 374, '#e2a54c'); seam(c, 'M0,484 V548', F, '#e2a54c'); if (FINE) { const q = new Path2D(); for (let i = 0; i < 60; i++) { const x = lerp(-o.H, o.H, i / 59); q.moveTo(x, 539 + 4.5 * (1 - (x / o.H) ** 2)); q.lineTo(x + (rnd(i) - 0.5) * 3, 546 + 4.5 * (1 - (x / o.H) ** 2) + rnd(i + 5) * 4); } stroke(c, q, light(F.c, 0.55), 0.9); } } },
     culotte: { n: 'Culottes', d: { c: '#ffd45e', p: 'solid' }, draw(c, b, F) { const o = { y0: 366, y1: 690, kn: 33 * b.lm, an: 40 * b.lm }; paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, o); for (const s of [-1, 1]) for (const u of [-0.5, 0.3, 1]) crease(c, `M${s * b.hi * (0.5 + u * 0.3)},410 L${s * (42 + u * 26)},688`, F, 9, 0.24); belt(c, b, 372, F.c, 4, 12); bow(c, 0, 380, 9, F.c, 2.6, F); } },
     bike: { n: 'Bike shorts', d: { c: '#29202b', p: 'solid' }, draw(c, b, F) { const o = { y1: 582, an: b.hi * 0.36 + 1, g: 1.4 }; paint(c, pants(b, o), F.f, F.l); pantsForm(c, b, F, o); belt(c, b, 376, F.c, 1.6, 12); } },
   },
@@ -343,7 +345,7 @@ const WARDROBE = {
     } },
     bomber: { n: 'Bomber', m: 'satin', d: { c: '#1c7f5c', p: 'solid' }, sl: { len: 1, w0: 10, w1: 9, puff: 5, cuff: 4, rib: 1 }, draw(c, b, F) { ribbed(c, b, F, { y1: 410, op: 15, g: 11, g1: 11 }, dark(F.c, 0.3)); for (const s of [-1, 1]) metal(c, `M${s * 34},346 L${s * 42},378`, '#c9ccd6', 1.8); } },
     varsity: { n: 'Varsity', d: { c: '#cf2145', p: 'solid' }, slc: { c: '#fffaf7', p: 'solid' }, sl: { len: 1, w0: 9, w1: 8, puff: 3, cuff: 4, rib: 1 }, draw(c, b, F) { ribbed(c, b, F, { y1: 414, op: 15, g: 10, g1: 10 }, lum(F.c) > 0.6 ? '#263a6b' : MILK); for (const y of [276, 306, 336, 366, 396]) ball(c, 15, y, 2.6, '#f2ece4'); c.font = '400 34px Shrikhand, Georgia, serif'; c.textAlign = 'center'; c.fillStyle = lum(F.c) > 0.6 ? '#263a6b' : MILK; c.fillText('C', b.bu - 18, 318); } },
-    puffer: { n: 'Puffer', m: 'satin', d: { c: '#3f74d9', p: 'solid' }, arm(c, b, s, F) { const pts = b.arms[s]; for (let i = 0; i < 6; i++) paint(c, limb(pts.slice(i * 5, i * 5 + 6), t => key(b.armW, (i + t) / 6) + 7 + 6 * Math.sin(Math.PI * t), true), F.f, F.l); }, draw(c, b, F) {
+    puffer: { n: 'Puffer', m: 'satin', d: { c: '#3f74d9', p: 'solid' }, arm(c, b, s, F) { const pts = b.arms[s].map(([x, y], i) => [x + s * 2 * Math.max(0, 1 - i / 5), y + 9 * Math.max(0, 1 - i / 5)]); for (let i = 0; i < 6; i++) paint(c, limb(pts.slice(i * 5, i * 5 + 6), t => key(b.armW, (i + t) / 6) + (i ? 7 : 4 + 3 * t) + 6 * Math.sin(Math.PI * t), true), F.f, F.l); }, draw(c, b, F) {
       for (let i = 4; i >= 0; i--) { const y0 = 246 + i * 36, y1 = y0 + 42; for (const s of [-1, 1]) { const w = y => (y < 290 ? b.sh + 3 : Math.max(hw(b, y), b.bu) + 14), p = P(`M${s * 13},${y0} L${s * (w(y0) - 5)},${y0} C${s * (w(y0) + 8)},${y0 + 6} ${s * (w(y1) + 8)},${y1 - 6} ${s * (w(y1) - 4)},${y1} Q${s * 40},${y1 + 7} ${s * 13},${y1 + 2}Z`); paint(c, p, F.f, F.l); c.save(); c.clip(p); softLine(c, `M${s * 16},${y0 + 14} Q${s * 40},${y0 + 10} ${s * w(y0)},${y0 + 14}`, '#ffffff', 11, 0.42); for (const u of [24, 38, 52]) crease(c, `M${s * u},${y0} l${s * 2},9`, F, 3.4, 0.3); c.restore(); } }
       for (const s of [-1, 1]) paint(c, P(`M${s * 12},246 L${s * (b.nk + 2)},196 Q${s * (b.nk + 20)},202 ${s * (b.nk + 22)},232 L${s * 34},252Z`), F.f, F.l); metal(c, 'M12,246 L13,428', '#c9ccd6', 1.8);
     } },
@@ -371,7 +373,7 @@ function corsetTop(c, b, F, y1) {
 function drape(c, b, F, p, k = 1) {
   c.save(); c.clip(p); for (const s of [-1, 1]) { crease(c, `M${s * (b.bu + 4)},300 Q${s * (b.bu - 14)},306 ${s * (b.bu - 28)},298`, F, 5, 0.22 * k); crease(c, `M${s * (b.bu + 6)},354 Q${s * (b.wa - 8)},370 ${s * (b.wa - 24)},364`, F, 6, 0.22 * k); crease(c, `M${s * (b.bu + 6)},384 Q${s * (b.wa - 2)},398 ${s * (b.wa - 22)},396`, F, 6, 0.24 * k); crease(c, `M${s * (b.wa - 2)},416 Q${s * (b.wa - 12)},404 ${s * (b.wa - 10)},388`, F, 5, 0.16 * k); } c.restore();
 }
-function fade(c, b, F, o) { const a = lum(F.c) < 0.25 ? 0.1 : 0.4; c.save(); c.clip(pants(b, o)); for (const s of [-1, 1]) { glow(c, s * b.hi * 0.46, 540, 15, 70, '#ffffff', a); glow(c, s * 27, 624, 12, 22, '#ffffff', a * 0.6); for (let i = 0; i < 4; i++) softLine(c, `M${s * 12},${466 + i * 9} Q${s * 26},${460 + i * 9} ${s * 40},${452 + i * 10}`, '#ffffff', 3, a * 0.4); } c.restore(); }
+function fade(c, b, F, o) { const a = lum(F.c) < 0.25 ? 0.08 : 0.24; c.save(); c.clip(pants(b, o)); for (const s of [-1, 1]) { glow(c, s * b.hi * 0.46, 540, 15, 70, '#ffffff', a); glow(c, s * 27, 624, 12, 22, '#ffffff', a * 0.6); for (let i = 0; i < 4; i++) softLine(c, `M${s * 12},${466 + i * 9} Q${s * 26},${460 + i * 9} ${s * 40},${452 + i * 10}`, '#ffffff', 3, a * 0.16); } c.restore(); }
 function ribbed(c, b, F, o, trim) {
   jacket(c, b, F, { ...o, noHem: 1 }); const w = Math.max(hw(b, o.y1), b.bu) + o.g1; for (const s of [-1, 1]) { const h = P(`M${s * o.op},${o.y1 + 1} Q${s * w * 0.6},${o.y1 + 4} ${s * (w + 1)},${o.y1 - 4} L${s * (w - 5)},${o.y1 + 15} Q${s * w * 0.6},${o.y1 + 22} ${s * o.op},${o.y1 + 20}Z`), k = P(`M${s * 13},250 Q${s * (b.nk - 1)},236 ${s * (b.nk + 1)},210 L${s * (b.nk + 13)},218 Q${s * (b.nk + 10)},244 ${s * 17},264Z`); for (const q of [h, k]) { paint(c, q, trim, lineOf(trim)); if (FINE) { c.save(); c.clip(q); c.fillStyle = texture('rib'); c.fill(q); c.restore(); } } }
   metal(c, `M${o.op * 0.86},262 L${o.op},${o.y1 + 18}`, '#c9ccd6', 2);
@@ -394,7 +396,7 @@ function form(c, b, F, kind) {
       if (b.bust) { const x = s * b.bu * 0.46; glow(c, x + 2, 305, 24, 9, SHADE, 0.34 * b.bust * m.lo, s * -0.12); glow(c, x - 3, 280, 19, 16, '#ffffff', (0.17 * m.hi + (m.sheen || 0) * 0.3) * b.bust); }
       else { softLine(c, `M${s * 8},308 Q${s * 28},316 ${s * 46},300`, SHADE, 13, 0.08 * m.lo); glow(c, s * 26 - 4, 282, 26, 16, '#ffffff', 0.13 * m.hi); }
     }
-    if (b.bust) glow(c, 0, 290, 7, 20, SHADE, 0.16 * b.bust * m.lo);
+    if (b.bust) glow(c, 0, 290, 9, 22, SHADE, 0.07 * b.bust * m.lo);
     if (m.sheen) { const d = `M${-b.bu * 0.42},318 C${-b.wa * 0.56},346 ${-b.wa * 0.5},376 ${-b.hi * 0.5},430`; softLine(c, d, '#ffffff', 15, m.sheen * 0.42); if (m.sharp) softLine(c, d, '#ffffff', 4, m.sheen * 0.6); }
   }
   if (m.rim) { glow(c, 0, 380, 60, 220, '#120410', 0.16); }
@@ -404,7 +406,8 @@ function wear(c, b, kind, p) {
   const g = WARDROBE[kind][p.id], F = cloth(p, g.m); if (!g.draw) return;
   MAT = F.m; group(c, q => { g.draw(q, b, F); onTop(q); form(q, b, F, kind); }, 6, 0.45); MAT = MATS.cotton;
 }
-function drawClothes(c, look, b) {
+let BOOTS = 0; /* where tall boots start: tight leggings tuck into them */
+function drawClothes(c, look, b) { BOOTS = SHOES[look.shoes.id].shaft || 0;
   const O = look.outfit;
   if (O.full) { wear(c, b, 'full', O.full); return; }
   if (WARDROBE.top[O.top.id].tuck) { wear(c, b, 'top', O.top); wear(c, b, 'bottom', O.bottom); } else { wear(c, b, 'bottom', O.bottom); wear(c, b, 'top', O.top); }

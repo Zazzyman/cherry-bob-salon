@@ -97,7 +97,16 @@ const roomCv = document.createElement('canvas'), L = {};
 for (const k of ['back', 'body', 'head', 'front', 'body0', 'head0', 'backR', 'frontR']) L[k] = document.createElement('canvas').getContext('2d');
 let W = 0, H = 0, D = 1, cam = null, goal = null, from = null, camT = 1, forced = null, aimed = '';
 let room = null, figDirty = 2, sheetView = null, dirty = true;
-const FULL = [-215, -58, 430, 1085];
+/* the views below were measured for small heads. Cartoon heads are bigger, so a view of the face grows with it and a taller one gets more room on top */
+const HEADK = HEADUP / 0.915, BIG = TOON && LIGHT.can(); /* without the lamp nobody is reshaped, so heads stay small */
+function roomFor(v) {
+  const [x, y, w, h] = v; if (!BIG || y >= 190) return v;
+  if (y + h <= 270) return [x * HEADK, 208 + +SINK + (y - 208) * HEADK, w * HEADK, h * HEADK];
+  const top = 208 + +SINK + (y - 208) * 1.36, wide = Math.max(1, Math.min(1.22, (y + h - top) / h)); return [x * wide, top, w * wide, y + h - top];
+}
+/* the same for the small pictures in the menus: middle x, middle y, height */
+function cropFor([x, y, s]) { const [a, b, w, h] = roomFor([x - s / 2, y - s / 2, s, s]), z = Math.max(w, h); return [a + w / 2, b + h / 2, z]; }
+const FULL = roomFor([-215, -58, 430, 1085]);
 const sceneOf = l => (SCENES[l.scene] ? l.scene : 'salon');
 /* while nails or bracelets are being picked, the hands go back to where they are easy to see */
 const handsStill = () => !forced && playing && ((tab === 'makeup' && sub.makeup === 'nails') || (tab === 'extras' && sub.extras === 'wrist'));
@@ -110,16 +119,21 @@ const lookNow = (l = G.look) => {
   return l;
 };
 const handAt = s => { const [x, y] = bodyOf(client()).arms[s][30]; return LIGHT.on(sceneOf(G.look)) ? bendTo(x * BS, bodyY(y), stanceOf(client(), G.look), 0) : [x * BS, bodyY(y)]; };
+/* how high the hair or the hat reaches, so the camera can come closer when there is nothing tall */
+function crownY(l) {
+  const S = HAIR[l.hair.style], hat = l.extras.hat && l.extras.hat.id !== 'none'; if (hat || !BIG) return -60;
+  return Math.min(S.cap === 'quiff' || S.cap === 'curltop' ? 18 : 37 - (S.vol || 0), S.flow === 'rad' ? 104 - Math.max(...l.hair.rad) * 1.04 : 99, ...(S.bun || []).map(([, y, r]) => y - r), S.flow === 'pony' || S.tex === 'bubble' ? 24 : 99);
+}
 /* what the camera looks at for each menu, in the drawing's own units */
 function viewBox() {
   if (forced || !playing) return FULL;
   const s = sub[tab], up = liftOf(G.look), b = {
-    hair: [-165, -44, 330, 500], cut: s === 'beard' || s === 'bangs' ? [-88, 16, 176, 200] : s === 'shave' ? [-110, 0, 220, 230] : [-165, -44, 330, 500], makeup: [-78, 40, 156, 168],
+    hair: [-165, -44, 330, 500], cut: s === 'beard' || s === 'bangs' ? [-88, 16, 176, 200] : s === 'shave' ? [-110, 0, 220, 230] : [-165, -44, 330, 500], makeup: BIG ? [-70, 62, 140, 140] : [-78, 40, 156, 168],
     outfit: s === 'top' || s === 'layer' ? [-200, -50, 400, 690] : s === 'bottom' ? [-210, 330, 420, 690] : FULL, shoes: s === 'socks' ? [-190, 540, 380, 480] : [-170, 772, 340, 246],
     extras: { hat: [-135, -78, 270, 330], glasses: [-78, 40, 156, 168], ear: [-84, 40, 168, 200], neck: [-120, 60, 240, 290], wrist: [-200, 330, 350, 280], bag: [-250, 300, 440, 460], back: [-330, -60, 660, 860], scene: FULL, pose: [-215, -58, 430, 760], mood: [-96, 28, 192, 200] }[s],
   }[tab];
   if (tab === 'makeup' && s === 'nails') { const [x, y] = handAt(1); return [x - 72, y - up - 36, 120, 110]; }
-  return b === FULL || b[1] > 500 ? b : [b[0], b[1] - up, b[2], b[3]];
+  if (b === FULL || b[1] > 500) return b; const y0 = b[1] < 0 ? Math.max(b[1], Math.min(24, crownY(G.look) - 12)) : b[1], r = roomFor([b[0], y0, b[2], b[1] + b[3] - y0]); return [r[0], r[1] - up, r[2], r[3]];
 }
 /* room for the buttons that sit on top of the picture */
 function edges() {
@@ -142,7 +156,7 @@ function resize() {
 /* the place is painted once, big enough for every camera view, then reused as a picture */
 function paintRoom() {
   let x = 0, y0 = 0, y1 = 0;
-  for (const v of [FULL, [-330, -60, 660, 860], [-170, 772, 340, 246], [-210, 330, 420, 690], [-135, -110, 270, 330], [-165, -70, 330, 500]]) { const f = fit(v); x = Math.max(x, Math.abs(f.x) + W / 2 / f.s); y0 = Math.min(y0, f.y - H / 2 / f.s); y1 = Math.max(y1, f.y + H / 2 / f.s); }
+  for (const v of [FULL, [-330, -60, 660, 860], [-170, 772, 340, 246], [-210, 330, 420, 690], [-135, -110, 270, 330], [-165, -70, 330, 500]]) { const f = fit(v === FULL ? v : roomFor(v)); x = Math.max(x, Math.abs(f.x) + W / 2 / f.s); y0 = Math.min(y0, f.y - H / 2 / f.s); y1 = Math.max(y1, f.y + H / 2 / f.s); }
   x += 34; y0 -= 16; y1 += 12;
   const s = Math.min(fit(FULL).s * D * 1.5, 2400 / (2 * x), 2400 / (y1 - y0)), id = sceneOf(G.look), c = roomCv.getContext('2d');
   roomCv.width = Math.ceil(2 * x * s); roomCv.height = Math.ceil((y1 - y0) * s);
@@ -409,7 +423,7 @@ function options(list, get, set, crop, o = {}) {
     b.append(cv, el('span', '', d.n)); g.append(b);
     if (get) syncs.push(() => b.setAttribute('aria-pressed', String(get(G.look) === id)));
     thumbs.push({ el: b, sig: '', make: () => { const l = clone(G.look); if (!get || get(l) !== id) set(l, id, d); if (o.prep) o.prep(l); return lookNow(l); }, paint: l => {
-      const c = cv.getContext('2d', { willReadFrequently: false }), [x, y, s] = typeof crop === 'function' ? crop() : crop, k = py / s, m = s * px / py / 2; backing(c, px, py, sub[tab] === 'back');
+      const c = cv.getContext('2d', { willReadFrequently: false }), [x, y, s] = typeof crop === 'function' ? crop() : cropFor(crop), k = py / s, m = s * px / py / 2; backing(c, px, py, sub[tab] === 'back');
       if (o.scene) { c.setTransform(k, 0, 0, k, px / 2 - x * k, py / 2 - y * k); ZOOM = k; SCENES[sceneOf(l)].draw(c, x - m, y - s / 2, x + m, y + s / 2, { col: client().bg }); }
       c.setTransform(k, 0, 0, k, px / 2 - x * k, py / 2 - y * k); drawPerson(c, client(), l, {}, o.scene ? sceneOf(l) : 'studio');
     }, scene: o.scene && (l => sceneOf(l)) });
@@ -618,7 +632,7 @@ function drawThumbs() {
 let scrollT; box_.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(drawThumbs, 60); }, true);
 
 /* ---------- the visit ---------- */
-function portrait(cv, i, look, px = 112) { cv.width = cv.height = px; const c = cv.getContext('2d'), k = px / 190; backing(c, px); c.setTransform(k, 0, 0, k, px / 2, px / 2 - 124 * k + liftOf(look) * k); drawPerson(c, CLIENTS[i], look, { smile: 0.4 }, 'studio'); }
+function portrait(cv, i, look, px = 112) { cv.width = cv.height = px; const c = cv.getContext('2d'), [, y, z] = cropFor([0, 124, 190]), k = px / z; backing(c, px); c.setTransform(k, 0, 0, k, px / 2, px / 2 - y * k + liftOf(look) * k); drawPerson(c, CLIENTS[i], look, { smile: 0.4 }, 'studio'); }
 function card() {
   const c = client(); $('name').textContent = c.name; $('say').textContent = c.say; view.setAttribute('aria-label', c.name + ' standing in the salon');
   portrait($('face'), G.i, startLook(c));
@@ -671,7 +685,7 @@ const covers = new Map(); /* covers on the page, painted again when their place 
 function cover(cv, entry, w, h, k = Math.min(2, devicePixelRatio || 1)) {
   const c = cv.getContext('2d'), cl = CLIENTS[entry.i], l = entry.look, close = entry.crop === 'close', u = (w * k) / 300, X = close ? 22 : 26;
   cv.width = Math.round(w * k); cv.height = Math.round(h * k); if (cv.isConnected || !cv.style.width) { cv.style.width = w + 'px'; cv.style.height = h + 'px'; }
-  const up = liftOf(l), top_ = close ? -118 - up : -160, s = cv.height / ((close ? 600 : 1014) - (close ? up : 0) - top_), ox = cv.width / 2 + (close ? 14 : X) * u, oy = -top_ * s, sc = SCENES[l.scene];
+  const up = liftOf(l), top_ = close ? (BIG ? -230 : -118) - up : BIG ? -262 : -160, s = cv.height / ((close ? 600 : 1014) - (close ? up : 0) - top_), ox = cv.width / 2 + (close ? 14 : X) * u, oy = -top_ * s, sc = SCENES[l.scene];
   c.setTransform(s, 0, 0, s, ox, oy); c.lineCap = c.lineJoin = 'round'; ZOOM = s;
   (sc || SCENES.studio).draw(c, -ox / s, top_, (cv.width - ox) / s, top_ + cv.height / s, { col: cl.bg });
   c.setTransform(s, 0, 0, s, ox, oy); footing(c); lifeOf(l.scene, 'back', c, 7 + entry.i * 3.7); for (const q of covers.keys()) if (!q.isConnected) covers.delete(q); covers.set(cv, [entry, w, h, k]);

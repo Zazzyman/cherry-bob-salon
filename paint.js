@@ -29,7 +29,11 @@ const dark = (c, t) => mix(c, '#1d0b1c', t);
 const light = (c, t) => mix(c, '#ffffff', t);
 const lum = c => { const [r, g, b] = rgb(c); return (0.3 * r + 0.59 * g + 0.11 * b) / 255; };
 const alpha = (c, a) => { const [r, g, b] = rgb(c); return `rgba(${r},${g},${b},${a < 0.001 ? 0 : a})`; };
-const lineOf = c => (lum(c) < 0.16 ? dark(c, 0.55) : dark(c, 0.42));
+/* the cartoon look: flat bright color, crisp shadows and an ink line around everything */
+const TOON = true;
+const lineOf = c => (TOON ? (lum(c) < 0.13 ? light(c, 0.2) : dark(c, 0.62)) : lum(c) < 0.16 ? dark(c, 0.55) : dark(c, 0.42));
+/* how thick the ink line is: a little thinner close up, so faces stay fine */
+const inkW = () => clamp(1.55 / Math.pow(ZOOM, 0.6), 0.42, 1.9);
 
 /* smooth curve through [y, x] keys */
 function key(ks, y) {
@@ -52,9 +56,20 @@ let MAT = { hi: 0.5, lo: 1 }; /* the fabric being painted right now */
 const SHADE = '#22081a';
 const P = d => (typeof d === 'string' ? new Path2D(d) : d);
 /* fill a shape; with a line color it is also modelled: darker lower right, lit upper left */
+/* what a material looks like in a cartoon: glossy ones get clean white bands beside the edge, the others a simple pattern */
+function toonStuff(c, p, k) {
+  const m = MAT, band = (a, u, f) => { const z = new Path2D(); z.addPath(p, new DOMMatrix([1, 0, 0, 1, a * k, a * k * 0.55])); z.addPath(p, new DOMMatrix([1, 0, 0, 1, (a + u) * k, (a + u) * k * 0.55])); c.fillStyle = f; c.fill(z, 'evenodd'); };
+  if (m.tex) { c.fillStyle = texture(m.tex); c.fill(p); }
+  if (m.rim) { c.fillStyle = 'rgba(30,6,40,.2)'; c.fill(p); band(0, 5, 'rgba(255,255,255,.17)'); }
+  if (m.sheen) { if (m.sharp) band(4.5, 3.4, `rgba(255,255,255,${0.3 + 0.42 * m.sheen})`); else band(5, 8, 'rgba(255,255,255,.34)'); if (m.hi > 1.5) { band(11, 6, 'rgba(255,255,255,.5)'); band(21, 9, 'rgba(30,6,40,.2)'); band(33, 4, 'rgba(255,255,255,.45)'); } }
+}
 function paint(c, p, fill, line, w = 1.7) {
   if (fill) { c.fillStyle = fill; c.fill(p); }
   if (!line) return;
+  if (TOON) { /* one crisp shadow along the lower right, then the ink line */
+    if (fill && w >= 1.5) { const k = EDGE / 17, q = new Path2D(); q.rect(-3000, -3000, 6000, 6000); q.addPath(p, new DOMMatrix([1, 0, 0, 1, -4.2 * k, -3.2 * k])); c.save(); c.clip(p); c.fillStyle = alpha('#3a0f4a', 0.17 * Math.min(1.2, MAT.lo)); c.fill(q, 'evenodd'); toonStuff(c, p, k); c.restore(); }
+    c.lineJoin = c.lineCap = 'round'; c.strokeStyle = line; c.lineWidth = inkW() * clamp(w / 1.7, 0.4, 1.15); c.stroke(p); return;
+  }
   if (fill && w >= 1.5) {
     c.save(); c.clip(p);
     const k = EDGE / 17;
@@ -79,7 +94,7 @@ function poly(pts, close = true) { const p = new Path2D(); pts.forEach(([x, y], 
 /* a line that fades out to both sides */
 function softLine(c, d, color, w, a) {
   const p = P(d), n = FINE ? clamp(Math.ceil((w * ZOOM) / 4.5), 4, 15) : 3, q = alpha(color, (a * 1.12) / n);
-  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = q;
+  c.lineCap = c.lineJoin = 'round'; if (TOON) { c.strokeStyle = alpha(color, a * 0.62); c.lineWidth = w * 0.52; c.stroke(p); return; } c.strokeStyle = q;
   for (let i = 0; i < n; i++) { c.lineWidth = w * (1 - i / n); c.stroke(p); }
 }
 /* a soft round patch of color */
@@ -87,11 +102,13 @@ function glow(c, x, y, rx, ry, color, a, rot = 0) {
   if (rx <= 0 || ry <= 0) return;
   c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.scale(1, ry / rx);
   const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+  if (TOON) { g.addColorStop(0, alpha(color, a * 0.6)); g.addColorStop(0.6, alpha(color, a * 0.58)); g.addColorStop(0.68, alpha(color, 0)); c.fillStyle = g; c.fillRect(-rx, -rx, 2 * rx, 2 * rx); c.restore(); return; }
   g.addColorStop(0, alpha(color, a)); g.addColorStop(0.3, alpha(color, a * 0.76)); g.addColorStop(0.65, alpha(color, a * 0.25)); g.addColorStop(1, alpha(color, 0));
   c.fillStyle = g; c.fillRect(-rx, -rx, 2 * rx, 2 * rx); c.restore();
 }
 /* any shape with a blurred edge (drawn far off the picture; only its shadow lands here) */
 function soft(c, d, color, a, blur) {
+  if (TOON) blur = Math.min(blur * 0.3, 0.6);
   const m = c.getTransform(), k = Math.hypot(m.a, m.b), off = 6000;
   c.save(); c.shadowColor = alpha(color, a); c.shadowBlur = blur * k * 2; c.shadowOffsetX = off; c.shadowOffsetY = 0;
   c.setTransform(m.a, m.b, m.c, m.d, m.e - off, m.f); c.fillStyle = '#000'; c.fill(P(d)); c.restore();
@@ -100,12 +117,13 @@ function grad(c, x0, y0, x1, y1, stops) { const g = c.createLinearGradient(x0, y
 function halo(c, x, y, r, stops, r0 = 0) { const g = c.createRadialGradient(x, y, r0, x, y, r); stops.forEach(([t, v]) => g.addColorStop(t, v)); return g; }
 /* little round things with real shine: pearls, studs, buttons */
 function ball(c, x, y, r, col, shine = 0.85) {
+  if (TOON) { dot(c, x, y, r, col, lineOf(col), Math.min(inkW() * 0.8, r * 0.4)); c.fillStyle = `rgba(255,255,255,${shine})`; c.beginPath(); c.arc(x - r * 0.3, y - r * 0.34, r * 0.28, 0, TAU); c.fill(); return; }
   c.fillStyle = halo(c, x - r * 0.32, y - r * 0.36, r * 1.35, [[0, light(col, 0.55)], [0.42, col], [1, dark(col, 0.45)]]);
   c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
   c.fillStyle = `rgba(255,255,255,${shine})`; c.beginPath(); c.arc(x - r * 0.32, y - r * 0.38, r * 0.24, 0, TAU); c.fill();
 }
 /* metal wire and trim */
-function metal(c, d, col, w) { stroke(c, d, dark(col, 0.5), w * 1.25); stroke(c, d, col, w); c.save(); c.translate(-w * 0.14, -w * 0.18); stroke(c, d, alpha(light(col, 0.75), 0.9), w * 0.34); c.restore(); }
+function metal(c, d, col, w) { if (TOON) { stroke(c, d, dark(col, 0.62), w + inkW() * 1.1); stroke(c, d, col, w); c.save(); c.translate(-w * 0.12, -w * 0.16); stroke(c, d, alpha('#ffffff', 0.8), w * 0.28); c.restore(); return; } stroke(c, d, dark(col, 0.5), w * 1.25); stroke(c, d, col, w); c.save(); c.translate(-w * 0.14, -w * 0.18); stroke(c, d, alpha(light(col, 0.75), 0.9), w * 0.34); c.restore(); }
 /* cut stone with a few bright facets */
 function gem(c, x, y, r, col) {
   c.fillStyle = grad(c, x - r, y - r, x + r, y + r, [[0, light(col, 0.75)], [0.45, col], [1, dark(col, 0.4)]]);
@@ -154,11 +172,12 @@ function giveBack(g) { const q = sheets.get(g.canvas.width + 'x' + g.canvas.heig
 /* only the shadow of a sheet, only on top of what is already painted. It is blurred on a much smaller
    sheet and stretched back, which looks the same and is many times quicker */
 function castOn(c, cv, blur, dx, dy, a) {
+  if (TOON) { blur = Math.min(blur * 0.08, 0.5); a *= 0.56; }
   const m = c.getTransform(), k = Math.hypot(m.a, m.b), B = blur * k * 2, f = B > 9 ? 4 : B > 3.5 ? 2 : 1, w = Math.ceil(cv.width / f), h = Math.ceil(cv.height / f);
   /* close up, what casts the shadow can stick out of the picture at the top and the left: carry its edge on for a bit, or a light strip stays there */
   const p = k > 1.8 ? Math.ceil((Math.max(dx, dy) * k + B) / f) : 0, W = w + p, H = h + p, g = sheet(W, H); let from = cv, t = null;
   if (p) { t = sheet(W, H); t.drawImage(cv, 0, 0, cv.width, 1, p, 0, cv.width / f, p); t.drawImage(cv, 0, 0, 1, cv.height, 0, p, p, cv.height / f); t.drawImage(cv, p, p, cv.width / f, cv.height / f); from = t.canvas; }
-  g.save(); g.shadowColor = `rgba(38,8,22,${a})`; g.shadowBlur = B / f; g.shadowOffsetX = W * 2; g.shadowOffsetY = 0; if (p) g.drawImage(from, -W * 2, 0, W, H); else g.drawImage(cv, -W * 2, 0, cv.width / f, cv.height / f); g.restore();
+  g.save(); g.shadowColor = TOON ? `rgba(58,12,66,${a})` : `rgba(38,8,22,${a})`; g.shadowBlur = B / f; g.shadowOffsetX = W * 2; g.shadowOffsetY = 0; if (p) g.drawImage(from, -W * 2, 0, W, H); else g.drawImage(cv, -W * 2, 0, cv.width / f, cv.height / f); g.restore();
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.drawImage(g.canvas, 0, 0, W, H, dx * k - p * f, dy * k - p * f, W * f, H * f); c.restore();
   giveBack(g); if (t) giveBack(t);
 }
@@ -199,7 +218,12 @@ function fabric(col, pat) {
     }));
   }
   if (pat === 'stars') { for (const [x, y, r] of [[10, 11, 5.2], [30, 30, 5.2], [31, 9, 2.4], [10, 31, 2.4]]) c.fill(star(x, y, r)); }
-  if (pat === 'sequin' || pat === 'glitter') {
+  if (TOON && pat === 'sequin') { /* rows of round scales, a few of them shining */
+    for (let y = 0; y < 8; y++) for (let x = -1; x < 9; x++) { const px = (x + (y % 2) * 0.5 + 0.5) * 5, py = y * 5 + 1.6, v = rnd(((x + 8) % 8) * 13.7 + y * 31.3); c.fillStyle = v > 0.9 ? '#ffffff' : v > 0.74 ? light(col, 0.5) : v > 0.4 ? light(col, 0.16) : col; for (const o of [0, T]) { c.beginPath(); c.arc(px, py + o, 2.5, 0, Math.PI); c.fill(); } c.strokeStyle = alpha(dark(col, 0.5), 0.5); c.lineWidth = 0.45; c.beginPath(); c.arc(px, py, 2.5, 0, Math.PI); c.stroke(); }
+  } else if (TOON && pat === 'glitter') { /* big and small twinkles */
+    for (const [x, y, r] of [[8, 9, 4], [28, 6, 2.4], [20, 20, 3.2], [35, 24, 4], [6, 30, 2.6], [22, 35, 4.2]]) { c.fillStyle = '#ffffff'; c.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, q = i % 2 ? r * 0.26 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); }
+    for (let i = 0; i < 26; i++) dot(c, 1 + rnd(i) * 38, 1 + rnd(i + 60) * 38, 0.4 + rnd(i + 20) * 0.6, i % 3 ? light(col, 0.55) : dark(col, 0.25));
+  } else if (pat === 'sequin' || pat === 'glitter') {
     const n = pat === 'sequin' ? 16 : 26, st = T / n;
     if (pat === 'glitter') { c.fillStyle = dark(col, 0.18); c.fillRect(0, 0, T, T); }
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -252,11 +276,17 @@ const MATS = {
 };
 const texMemo = {};
 function texture(name) {
-  if (ZOOM < 0.8) return 'rgba(0,0,0,0)';
+  if (TOON ? ZOOM < 0.3 : ZOOM < 0.8) return 'rgba(0,0,0,0)';
   const far = ZOOM < 1.7, kind = name; name += far ? 'far' : '';
   if (texMemo[name]) return texMemo[name];
   const cv = document.createElement('canvas'), S = 6, T = kind === 'twill' ? 24 : 12; cv.width = cv.height = T * S;
-  const c = cv.getContext('2d'); c.scale(S, S); c.lineCap = 'butt'; if (far) c.globalAlpha = 0.3;
+  const c = cv.getContext('2d'); c.scale(S, S); c.lineCap = 'butt'; if (far) c.globalAlpha = TOON ? 0.75 : 0.3;
+  if (TOON) { /* a few clear stitches or slanted threads */
+    c.lineCap = c.lineJoin = 'round';
+    if (kind === 'rib') for (let x = 0; x < T; x += 6) for (let y = -4; y < T + 4; y += 4) { c.lineWidth = 0.8; c.strokeStyle = 'rgba(50,10,60,.24)'; c.beginPath(); c.moveTo(x + 0.7, y); c.lineTo(x + 3, y + 2.6); c.lineTo(x + 5.3, y); c.stroke(); }
+    else for (let i = 0; i < 26; i++) { const x = rnd(i) * T, y = rnd(i + 90) * T, l = 1.4 + rnd(i + 40) * 1.8; c.strokeStyle = i % 2 ? 'rgba(255,255,255,.13)' : 'rgba(16,16,70,.14)'; c.lineWidth = 0.6; for (const o of [0, -T]) for (const q of [0, -T]) { c.beginPath(); c.moveTo(x + o, y + q + l); c.lineTo(x + o + l, y + q); c.stroke(); } }
+    const pt = c.createPattern(cv, 'repeat'); pt.setTransform(new DOMMatrix().scale(1 / S)); return (texMemo[name] = pt);
+  }
   /* denim: a fine slant, with paler and darker threads running down it */
   if (kind === 'twill') {
     for (let i = 0; i < 60; i++) { const x = rnd(i) * T, y = rnd(i + 90) * T, l = 3 + rnd(i + 40) * 12; c.fillStyle = i % 3 ? `rgba(255,255,255,${0.05 + 0.1 * rnd(i + 7)})` : 'rgba(8,10,40,.1)'; for (const o of [0, -T]) c.fillRect(x, y + o, 0.34, l); }
@@ -285,13 +315,15 @@ function leaf(d, w) {
 }
 /* a fold in the cloth: a soft valley with a lit ridge beside it */
 function crease(c, d, F, w = 6, a = 0.22) {
+  if (TOON) { c.fillStyle = alpha('#3a0f4a', Math.min(0.24, a * 0.95) * Math.min(1.2, F.m.lo)); c.fill(leaf(d, w * 1.5)[0]); return; }
   const L = leaf(d, w * 2.1); a *= (LIT ? 1.2 : 2) / L.length; /* close up, more and fainter layers keep the fold smooth */
   c.fillStyle = alpha(SHADE, a * 0.36 * F.m.lo); L.forEach(p => c.fill(p));
   c.save(); c.translate(-w * 0.5, -w * 0.34); c.fillStyle = alpha('#ffffff', a * 0.27 * F.m.hi); L.forEach(p => c.fill(p)); c.restore();
 }
 /* a sewn line, with stitches when the picture is big enough to see them */
 function seam(c, d, F, thread) {
-  const p = P(d); if (LIT) { softLine(c, p, SHADE, 2.6, 0.2); stroke(c, p, alpha(F.l, 0.5), 0.5); } else stroke(c, p, alpha(F.l, 0.6), 1);
+  const p = P(d); if (TOON) { stroke(c, p, alpha(F.l, 0.85), inkW() * 0.62); return; }
+  if (LIT) { softLine(c, p, SHADE, 2.6, 0.2); stroke(c, p, alpha(F.l, 0.5), 0.5); } else stroke(c, p, alpha(F.l, 0.6), 1);
   if (!FINE) return;
   c.save(); c.translate(1.7, 0.6); c.setLineDash([2.2, 1.7]); c.lineCap = 'butt'; stroke(c, p, thread || alpha(light(F.c, 0.6), LIT ? 0.42 : 0.6), LIT ? 0.42 : 0.6); c.restore();
 }

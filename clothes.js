@@ -128,9 +128,9 @@ function pantsForm(c, b, F, o) {
   c.restore();
 }
 function fly(c, b, F, y0 = 374, thread) {
-  const w = hw(b, y0) + 2, T = thread;
+  const w = hw(b, y0) + 2, T = thread, out = TOON ? Math.min(w + 6, hw(b, y0 + 41) + 1) : w + 6; /* where the pocket line meets the side seam */
   seam(c, `M${-w},${y0 + 13} Q0,${y0 + 19} ${w},${y0 + 13}`, F, T); seam(c, `M0,${y0 + 18} L0,484`, F, T); seam(c, `M8,${y0 + 18} L8,442 Q8,454 0,459`, F, T);
-  for (const s of [-1, 1]) { softLine(c, `M${s * (w + 6)},${y0 + 42} Q${s * (w - 12)},${y0 + 41} ${s * (w - 16)},${y0 + 18}`, SHADE, 4, 0.34); seam(c, `M${s * (w + 6)},${y0 + 40} Q${s * (w - 10)},${y0 + 38} ${s * (w - 14)},${y0 + 18}`, F, T); if (FINE) for (const x of [w * 0.62]) { c.fillStyle = F.c; c.fillRect(s * x - 2.4, y0 - 3, 4.8, 18); stroke(c, `M${s * x - 2.4},${y0 - 3} v18 M${s * x + 2.4},${y0 - 3} v18`, alpha(F.l, 0.6), 0.7); } }
+  for (const s of [-1, 1]) { softLine(c, `M${s * out},${y0 + 42} Q${s * (w - 12)},${y0 + 41} ${s * (w - 16)},${y0 + 18}`, SHADE, 4, 0.34); seam(c, `M${s * out},${y0 + 40} Q${s * (w - 10)},${y0 + 38} ${s * (w - 14)},${y0 + 18}`, F, T); if (FINE) for (const x of [w * 0.62]) { c.fillStyle = F.c; c.fillRect(s * x - 2.4, y0 - 3, 4.8, 18); stroke(c, `M${s * x - 2.4},${y0 - 3} v18 M${s * x + 2.4},${y0 - 3} v18`, alpha(F.l, 0.6), 0.7); } }
   ball(c, 3.6, y0 + 8, 3, '#c9a24e');
 }
 function belt(c, b, y, col, g = 4, h = 9, buckle) {
@@ -393,6 +393,10 @@ function furry(c, pts, F) {
 
 /* light and shadow of the body underneath, laid over whatever is worn */
 function form(c, b, F, kind) {
+  if (TOON) { /* only a hint of the body: one soft line under the chest */
+    if (kind !== 'bottom' && b.bust) for (const s of [-1, 1]) { const x = s * b.bu * 0.46; crease(c, `M${x - 15},304 Q${x},312 ${x + 15},303`, F, 2.6, 0.17); }
+    if (F.m.see) { c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = grad(c, 0, 505, 0, 560, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.26)']]); c.fillRect(-260, 505, 520, 330); c.restore(); } return;
+  }
   const m = LIT ? { ...F.m, hi: F.m.hi * 0.5 } : F.m, w = b.sh + 24; /* the lamp brings its own highlights */
   if (m.tex) { c.fillStyle = texture(m.tex); c.fillRect(-240, 190, 480, 640); }
   c.fillStyle = grad(c, -w, 0, w, 0, [[0, alpha('#ffffff', 0.13 * m.hi)], [0.36, alpha('#ffffff', 0.05 * m.hi)], [0.56, alpha(SHADE, 0)], [1, alpha(SHADE, 0.24 * m.lo)]]); c.fillRect(-260, 190, 520, 640);

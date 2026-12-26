@@ -198,7 +198,7 @@ const PAINT = {
   head(c, cl, look) { drawHead(c, cl, look); },
   front(c, cl, look) {
     const X = look.extras, g = has(X, 'glasses'), e = has(X, 'ear'), t = has(X, 'hat');
-    if (g) { const F = cloth(X.glasses, g.m); group(c, q => g.draw(q, F)); }
+    if (g) { const F = cloth(X.glasses, g.m); group(c, q => { if (TOON) { q.translate(0, EY - 0.5); q.scale(1.08, X.glasses.id === 'tiny' ? 1.1 : 1.24); q.translate(0, -EY + 0.5); } g.draw(q, F); }); }
     drawHairFront(c, look.hair, cl);
     if (e) group(c, q => { for (const s of [-1, 1]) { q.save(); q.scale(s, 1); e.draw(q, cloth(X.ear, e.m)); q.restore(); } }, 2, 0.35);
     if (t) { const F = cloth(X.hat, t.m); MAT = F.m; group(c, q => t.draw(q, F, hairRise(look.hair)), 7, 0.5); MAT = MATS.cotton; }
@@ -222,7 +222,7 @@ function faceOf(cl, look) { const f = cl.f || {}, man = cl.jaw === 'sq' ? 1 : 0,
 /* scene: light the person for that place (menus leave it out) */
 function paintSheets(L, cl, look, T, see, hairOnly, scene) {
   LIT = LIGHT.on(scene); const way = LIT ? stanceOf(cl, look) : null, w = L.body.canvas.width, h = L.body.canvas.height;
-  const lift = liftOf(look), b = posed(cl, look), shape = [b.bust, b.bu, legsShow(look) ? 1 : 0, b.hi], band = SLICE && (way ? [SLICE[0] - 50, SLICE[1] + 50] : [SLICE[0] - 22, SLICE[1] + 22]), who = faceOf(cl, look), k0 = Math.hypot(T.a, T.b);
+  const lift = liftOf(look), b = posed(cl, look), shape = [b.bust, b.bu, legsShow(look) ? 1 : 0, b.hi], band = SLICE && (way ? [Math.min(SLICE[0], SLICE[0] * HEADUP) - 58, Math.max(SLICE[1], SLICE[1] * HEADUP) + 58] : [SLICE[0] - 22, SLICE[1] + 22]), who = faceOf(cl, look), k0 = Math.hypot(T.a, T.b);
   /* a turned body borrows a little from past the edges of the view, so up close the drawing is made bigger than what shows */
   const pad = way && (T.e > w ? 1 : (w - T.e) / k0 < 170) ? [Math.ceil(26 * k0), Math.ceil(24 * k0)] : [0, 0], S = new DOMMatrix([1, 0, 0, 1, ...pad]).multiply(T), wide = [w + 2 * pad[0], h + 2 * pad[1]]; if (way) see = [see[0] - 26, see[1] + 26];
   const rough = k => { if (!way) return L[k + 'R'] || L[k]; const g = L[k + 'R'] || sheet(...wide), cv = g.canvas; if (cv.width !== wide[0] || cv.height !== wide[1]) { cv.width = wide[0]; cv.height = wide[1]; } return g; };

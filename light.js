@@ -101,6 +101,31 @@ void main(){
   if(head) side=1.-normalize(vec3(rimN,1.)).z; float r=smoothstep(.2,.85,side); vec3 rim=near*near*1.25*r*uA.z*(.35+.65*col+.25)*(1.-.6*cl); if(uK.x>1.5) rim*=smoothstep(1.,1.3,length((g+vec2(0,uK.y)-vec2(0,122))/vec2(52,72)))*(1.-.72*hair); col=1.-(1.-clamp(col,0.,1.))*(1.-clamp(rim,0.,.92));
   O=vec4(col*c.a,c.a);
 }`;
+  /* the cartoon lamp: one crisp shadow, one bright band on hair, and an ink line around the outside */
+  const FT = FS.slice(0, FS.indexOf('void main(){')) + `void main(){
+  vec2 go=(vec2(gl_FragCoord.x,uO.y-gl_FragCoord.y)+uO.zw-uM.yz)/uM.x, turn, g=unbend(go+vec2(0,uK.y),turn)-vec2(0,uK.y), uv=(g*uM.x+uM.yz)/uS;
+  if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){ O=vec4(0); return; } vec4 c=textureLod(uT,uv,0.), near_=c; float m=c.a;
+  if(m<.996) for(int i=0;i<14;i++){ float t=float(i)*.4488; vec4 s=textureLod(uT,uv+vec2(cos(t),sin(t))*uW.w/uS,0.); if(s.a>m){ m=s.a; near_=s; } }
+  if(m<.004){ O=vec4(0); return; }
+  bool head=uK.x>.5&&uK.x<1.5, body=uK.x<.5; vec3 col=c.a>.004?c.rgb/c.a:near_.rgb/near_.a; vec2 q=g+vec2(0,uK.y);
+  vec2 a=slope(uv,uW.x), b=slope(uv,uW.y), d=slope(uv,uW.z), n=-(a*.35+b*1.1+d*1.5)*uA.x; float cl=0., hair=0., soft_=0.;
+  if(body){ vec2 r=vec2(g.x,g.y+uK.y-203.)/1.3+vec2(0,215); float z=1.2; n-=vec2(form(r+vec2(z,0))-form(r-vec2(z,0)),form(r+vec2(0,z))-form(r-vec2(0,z)))/(2.*z)*.55; cl=texture(uC,uv).a;
+    if(cl>.01) n-=cl*vec2(folds(r+vec2(z,0))-folds(r-vec2(z,0)),folds(r+vec2(0,z))-folds(r-vec2(0,z)))/(2.*z)*.24; }
+  if(head) n=n*.55+clamp((q-vec2(0,126.))/vec2(74.,96.),-1.,1.)*.62;
+  if(uK.x>1.5&&uF.z>0.){ vec4 h=textureLod(uC,uv,0.); hair=smoothstep(.4,.7,h.a)*(1.-smoothstep(.2,.42,length(h.rgb/max(h.a,.02)-col))); }
+  vec3 N=normalize(vec3(n,1.)); float lit=dot(N,uKey)-uKey.z, w=max(fwidth(lit)*.8,.004), sh=1.-smoothstep(-w,w,lit+(head?.3:.2));
+  if(head){ vec2 e=(q-vec2(0,122.)-normalize(uKey.xy)*vec2(9.,5.))/vec2(50.,71.+45.*uF.y); float r=length(e), f=max(fwidth(r)*.8,.003); sh=smoothstep(1.-f,1.+f,r); } /* on a face the shadow is a slim crescent on the far cheek */
+  vec3 far=env(go+N.xy*200.,3.), tint=mix(vec3(1.),far/max(.12,dot(far,vec3(.3,.59,.11))),.12); float L=dot(col,vec3(.3,.59,.11));
+  col=mix(vec3(L),col,1.12); vec3 deep=head||(body&&cl<.4)?mix(vec3(.80,.60,.60),vec3(.90,.72,.70),smoothstep(.2,.7,L)):vec3(.74,.66,.80);
+  if(!head&&!(body&&cl<.4)) col=mix(col,max(vec3(0.),mix(vec3(L),col,1.22)),sh); /* a shadow on cloth or hair keeps its color */
+  col*=mix(vec3(1.),deep,sh)*tint*mix(vec3(1.),uGain,.55);
+  if(!head){ float up=smoothstep(-w,w,lit-(body?.2:.17)); col+=up*(1.-col)*(body?.10*cl:.10); }
+  /* the shiny band that runs around cartoon hair */
+  if(hair>.02&&uF.x<2.5){ vec2 k=(q-vec2(0,118.))/vec2(58.,80.); float r=length(k), t=atan(k.x,-k.y)*sign(-uKey.x+.001), near1=1.-smoothstep(.0,.62,abs(t+.42)), near2=1.-smoothstep(.0,.2,abs(t-.62)), wide=.062*sqrt(max(near1,near2*.6)), v=r-.775+.02*sin(t*13.), f=max(fwidth(r)*.9,.003);
+    float band=(1.-smoothstep(wide-f,wide+f,abs(v)))*step(.006,wide); col=mix(col,min(vec3(1.),mix(col*mix(2.3,1.4,L)+.07,vec3(1.,.95,.87),.1+.34*L)),band*hair*(1.-sh)*.85); }
+  col=clamp(col,0.,1.); float edge=clamp(m-c.a,0.,1.); vec3 ink=near_.rgb/max(near_.a,.02)*.2+vec3(.055,.012,.05);
+  O=vec4(col*c.a+ink*edge,c.a+edge);
+}`;
   /* The sculpted face. It is worked out once for each face and lamp, into a small picture that holds
      which way the surface leans (r, g), how much lamp reaches it past the nose and brow (b) and how open it lies (a). */
   const FBOX = [-60, 36, 120, 168], FW = 420, FH = 588;
@@ -142,11 +167,11 @@ void main(){ vec2 p=vec2(-60.,36.)+vec2(gl_FragCoord.x/uR.x,gl_FragCoord.y/uR.y)
     if (dead) return null; if (gl && !gl.isContextLost()) return gl;
     try {
       const cv = document.createElement('canvas'); gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true }); if (!gl) { dead = true; return null; }
-      const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }; prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+      const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }; prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, TOON ? FT : FS)); gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); dead = true; return null; }
       gl.useProgram(prog); for (const k of ['uT', 'uE', 'uS', 'uM', 'uBox', 'uW', 'uKey', 'uGain', 'uA', 'uK', 'uB', 'uC', 'uG', 'uSkin', 'uP', 'uO', 'uV', 'uY', 'uF', 'uX']) U[k] = gl.getUniformLocation(prog, k);
       const t = () => { const q = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, q); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return q; };
-      tex = t(); etex = t(); ctex = t(); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.uniform1i(U.uT, 0); gl.uniform1i(U.uE, 1); gl.uniform1i(U.uC, 2); gl.uniform1i(U.uG, 3); fprog = gl.createProgram(); gl.attachShader(fprog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(fprog, sh(gl.FRAGMENT_SHADER, FG)); gl.linkProgram(fprog); if (!gl.getProgramParameter(fprog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(fprog)); dead = true; return null; } for (const k of ['uF', 'uKey', 'uR', 'uPack']) UF[k] = gl.getUniformLocation(fprog, k); half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); fbuf = gl.createFramebuffer(); faces.clear(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); envKey = ''; return gl;
+      tex = t(); etex = t(); ctex = t(); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.uniform1i(U.uT, 0); gl.uniform1i(U.uE, 1); gl.uniform1i(U.uC, 2); gl.uniform1i(U.uG, 3); fprog = gl.createProgram(); gl.attachShader(fprog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(fprog, sh(gl.FRAGMENT_SHADER, TOON ? '#version 300 es\nprecision highp float; out vec4 O; void main(){ O=vec4(0); }' : FG)); gl.linkProgram(fprog); if (!gl.getProgramParameter(fprog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(fprog)); dead = true; return null; } for (const k of ['uF', 'uKey', 'uR', 'uPack']) UF[k] = gl.getUniformLocation(fprog, k); half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); fbuf = gl.createFramebuffer(); faces.clear(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); envKey = ''; return gl;
     } catch { dead = true; return null; }
   };
   /* the sculpted face for this person under this lamp (left in texture slot 3) */
@@ -175,10 +200,11 @@ void main(){ vec2 p=vec2(-60.,36.)+vec2(gl_FragCoord.x/uR.x,gl_FragCoord.y/uR.y)
     /* true when this place really gets lit, so the painter can leave the shading to the lamp */
     /* one color as skin facing the lamp here would look (n: how much it faces it) */
     toner() {
+      if (TOON) { const g = (SET[lastScene] || SET.salon).gain || [1, 1, 1], memo = new Map(), M = meanHue, gray = Math.max(0.12, 0.3 * M[0] + 0.59 * M[1] + 0.11 * M[2]), t = c => { let v = memo.get(c); if (v) return v; const q = rgb(c), L = 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2]; v = '#' + q.map((x, i) => Math.round(clamp(lerp(L, x, 1.12) * lerp(1, g[i], 0.55) * lerp(1, M[i] / gray, 0.12), 0, 255)).toString(16).padStart(2, '0')).join(''); if (memo.size > 200) memo.clear(); memo.set(c, v); return v; }; t.side = (SET[lastScene] || SET.salon).key[0] < 0 ? -1 : 1; return t; }
       const g = (SET[lastScene] || SET.salon).gain || [1, 1, 1], M = meanHue, gray = (M[0] + M[1] + M[2]) / 3, wr = [0.42, 0.28, 0.22], memo = new Map();
       const t = (c, n = 0.72) => { const k = c + n; let v = memo.get(k); if (v) return v; v = '#' + rgb(c).map((q, i) => { let d = clamp((n + wr[i]) / (1 + wr[i]), 0, 1); d *= lerp(1, d, 0.35); const b = lerp(gray, M[i], 0.32); let o = lin(q / 255) * (g[i] * g[i] * d * 1.24 + (0.2 + 0.5 * lin(b) + 0.22 * b) * 0.44); if (o > 0.72) o = 0.72 + 0.28 * (1 - Math.exp(-(o - 0.72) / 0.28)); return Math.round(clamp(srgb(o), 0, 1) * 255).toString(16).padStart(2, '0'); }).join(''); if (memo.size > 200) memo.clear(); memo.set(k, v); return v; }; t.side = (SET[lastScene] || SET.salon).key[0] < 0 ? -1 : 1; return t;
     },
-    on: scene => !!(scene && box && make()),
+    on: scene => !!(scene && box && make()), can: () => !!make(),
     /* the colors of the place around the person; tint is for the studio, which takes on the client's color */
     env(id, tint) {
       const key = id + (tint || ''); if (key === envKey && box) return; const src = softOf(id); if (!src) { box = null; return; } box = [-520, -120, 1040, 1160];
@@ -192,12 +218,12 @@ void main(){ vec2 p=vec2(-60.,36.)+vec2(gl_FragCoord.x/uR.x,gl_FragCoord.y/uR.y)
     sheet(from, to, T, scene, kind, lift = 0, body = [0, 50, 0, 55], cloth, band, who = NOBODY, way = STRAIGHT, pad = [0, 0], sleek = 0) {
       const w = to.canvas.width, h = to.canvas.height, copy = () => { if (from !== to.canvas) { to.setTransform(1, 0, 0, 1, 0, 0); to.globalCompositeOperation = 'copy'; to.drawImage(from, 0, 0); to.globalCompositeOperation = 'source-over'; } };
       if (!scene || !box || !make()) return copy(); const s = SET[scene] || SET.salon, k = Math.hypot(T.a, T.b), W = { body: [4, 13, 34], head: [5, 14, 30], back: [3, 11, 36], front: [2.4, 9, 30] }[kind];
-      if (kind === 'head') { /* the lamp as the turned head sees it */
+      if (kind === 'head' && !TOON) { /* the lamp as the turned head sees it */
         const [x, y, z] = s.key.map(v => v / Math.hypot(...s.key)), a = Math.asin(clamp(way.turn / 46, -0.6, 0.6)), u = Math.cos(a) * x - Math.sin(a) * z, r = way.lean; sculpt(who, [Math.cos(r) * u + Math.sin(r) * y, Math.cos(r) * y - Math.sin(r) * u, Math.cos(a) * z + Math.sin(a) * x]); }
       /* the work canvas only ever grows; small pictures use its bottom left corner */
       if (gl.canvas.width < w || gl.canvas.height < h) { const a = Math.max(gl.canvas.width, w), b = Math.max(gl.canvas.height, h); gl.canvas.width = a; gl.canvas.height = b; } const top = gl.canvas.height - h, X = band ? [Math.max(0, Math.floor(T.a * band[0] + T.e)), Math.min(w, Math.ceil(T.a * band[1] + T.e))] : [0, w]; if (X[1] <= X[0]) return;
       gl.viewport(0, 0, w, h); gl.useProgram(prog); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from); gl.generateMipmap(gl.TEXTURE_2D); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, etex);
-      const q = Math.hypot(...s.key), hair = kind === 'back' || kind === 'front'; gl.uniform2f(U.uS, from.width, from.height); gl.uniform4f(U.uO, w, h, ...pad); gl.uniform4f(U.uV, way.turn, way.lean, way.head, way.seed); gl.uniform4f(U.uY, way.hip, way.chest, way.tip, way.free); gl.uniform3f(U.uX, way.jaw, way.eye, way.chin); gl.uniform4f(U.uF, KINDS.indexOf(kind), who.man, sleek, 0); gl.uniform4f(U.uSkin, ...who.skin, 0.3 * who.skin[0] + 0.59 * who.skin[1] + 0.11 * who.skin[2]); gl.uniform4f(U.uP, who.nk, who.end, who.beard || 0, half ? 0 : 1); gl.uniform4f(U.uM, k, T.e + pad[0], T.f + pad[1], 0); gl.uniform4f(U.uBox, ...box); gl.uniform4f(U.uW, ...W, 0); gl.uniform3f(U.uKey, ...s.key.map(v => v / q)); gl.uniform3f(U.uGain, ...(s.gain || [1, 1, 1]));
+      const q = Math.hypot(...s.key), hair = kind === 'back' || kind === 'front'; gl.uniform2f(U.uS, from.width, from.height); gl.uniform4f(U.uO, w, h, ...pad); gl.uniform4f(U.uV, way.turn, way.lean, way.head, way.seed); gl.uniform4f(U.uY, way.hip, way.chest, way.tip, way.free); gl.uniform3f(U.uX, way.jaw, way.eye, way.chin); gl.uniform4f(U.uF, KINDS.indexOf(kind), who.man, sleek, 0); gl.uniform4f(U.uSkin, ...who.skin, 0.3 * who.skin[0] + 0.59 * who.skin[1] + 0.11 * who.skin[2]); gl.uniform4f(U.uP, who.nk, who.end, who.beard || 0, half ? 0 : 1); gl.uniform4f(U.uM, k, T.e + pad[0], T.f + pad[1], 0); gl.uniform4f(U.uBox, ...box); gl.uniform4f(U.uW, ...W, TOON ? Math.max(1.1, inkW() * k * 1.1) : 0); gl.uniform3f(U.uKey, ...s.key.map(v => v / q)); gl.uniform3f(U.uGain, ...(s.gain || [1, 1, 1]));
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ctex); if (cloth) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cloth); else if (kind === 'body') gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.uniform4f(U.uB, ...body); gl.uniform2f(U.uK, hair ? 2 : kind === 'head' ? 1 : 0, lift);
       gl.uniform4f(U.uA, s.vol * (kind === 'head' ? 0.75 : 1.15), s.lamp * (kind === 'head' ? 0.86 : 1), s.rim * (hair ? 0.5 : 1), hair ? 0.5 : kind === 'head' ? 0.15 : 0.36); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.scissor(X[0], 0, X[1] - X[0], h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
       to.save(); to.setTransform(1, 0, 0, 1, 0, 0); to.globalAlpha = 1; to.beginPath(); to.rect(X[0], 0, X[1] - X[0], h); to.clip(); to.globalCompositeOperation = 'copy'; to.drawImage(gl.canvas, X[0], top, X[1] - X[0], h, X[0], 0, X[1] - X[0], h); to.restore();

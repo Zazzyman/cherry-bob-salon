@@ -72,9 +72,10 @@ function tones(base) {
   }
   return skinMemo.get(base);
 }
-const skinOf = cl => tones(cl.skin);
+const skinOf = cl => tones(cl.skin), skinInk = K => mix(K.base, K.pale ? '#6b2436' : '#170410', K.pale ? 0.82 : 0.72);
 /* fill skin, round it off at the edges, and light it from the upper left */
 function flesh(c, p, K, w = 14, line = 0.75) {
+  if (TOON) { if (line) stroke(c, p, skinInk(K), inkW() * 1.7); c.fillStyle = K.base; c.fill(p); return; } /* the ink goes behind, so a bent elbow has no line inside */
   c.fillStyle = K.base; c.fill(p); c.save(); c.clip(p);
   c.translate(-1.6, -1); softLine(c, p, K.sh, w, LIT ? 0.26 : 0.5); c.translate(3.6, 2.4); if (!LIT) softLine(c, p, K.hi, w * 0.5, 0.42);
   c.restore(); if (line) stroke(c, p, alpha(K.sh, line), 0.7);
@@ -111,7 +112,7 @@ function hand(c, cl, look, b, s) {
     for (const f of [0.22, 0.24, 0.2, 0.18, 0.16]) { const [u, v] = q[q.length - 1]; q.push([u + Math.cos(t) * len * f, v + Math.sin(t) * len * f]); t += curl; }
     const p = limb(q, v => w * (1 - 0.24 * v), true), tip = () => { const [u, v] = q[q.length - 1]; nail(c, u + Math.cos(t) * w * 0.35, v + Math.sin(t) * w * 0.35, t - curl, w * 0.86, K, N, i); };
     if (up && !glove && N && N.s !== 'none') tip(); flesh(c, p, K, w * 1.6);
-    if (FINE) for (const j of [2, 4]) { const [u, v] = q[j]; softLine(c, `M${u - 0.4},${v - w * 0.5} q1,${w * 0.5} 0,${w}`, K.sh, 1.2, 0.4); }
+    if (FINE && !TOON) for (const j of [2, 4]) { const [u, v] = q[j]; softLine(c, `M${u - 0.4},${v - w * 0.5} q1,${w * 0.5} 0,${w}`, K.sh, 1.2, 0.4); }
     if (!glove && !up) tip();
   };
   /* a finger folded in on the palm */
@@ -123,13 +124,14 @@ function hand(c, cl, look, b, s) {
   /* the palm melts into the fingers and the wrist: only its two long sides have an edge */
   c.fillStyle = grad(c, 21, 0, 27.5, 0, [[0, K.base], [1, alpha(K.base, 0)]]); c.fill(palm);
   const lo = `M-8,${hb} L-6,${hb} C4,${hb + 1} 13,10.8 21,9.8`, rim = `M-8,${-hb} L-6,${-hb} C2,${-hb - 0.8} 9,-10.4 19,-10.2 C21,-10.1 23,-9.4 24,-8.4`;
-  c.save(); c.clip(palm); softLine(c, lo, K.sh, 8, 0.5); softLine(c, rim, K.sh, 4, 0.22); softLine(c, 'M-6,-3 C4,-4 12,-5.4 21,-5', K.hi, 5, 0.42); for (const y of [-4, 0.6, 5]) softLine(c, `M9,${y * 0.62} Q16,${y * 0.9} 23,${y}`, K.sh, 1.5, 0.14); c.restore();
+  if (!TOON) { c.save(); c.clip(palm); softLine(c, lo, K.sh, 8, 0.5); softLine(c, rim, K.sh, 4, 0.22); softLine(c, 'M-6,-3 C4,-4 12,-5.4 21,-5', K.hi, 5, 0.42); for (const y of [-4, 0.6, 5]) softLine(c, `M9,${y * 0.62} Q16,${y * 0.9} 23,${y}`, K.sh, 1.5, 0.14); c.restore();
   stroke(c, lo, alpha(K.sh, 0.6), 0.6); stroke(c, rim, alpha(K.sh, 0.5), 0.6);
-  glow(c, 8, 0, 14, 7, K.hi, 0.25);
-  if (up && kind !== 'thumb') { glow(c, 9, -4.4, 6.5, 4.2, K.hi, 0.35); softLine(c, 'M7,-8 C12,-4 13,1 10,6', K.sh, 1.5, 0.3); softLine(c, 'M13,-6 C18,-3 21,1 22,6', K.sh, 1.2, 0.22); softLine(c, 'M12,2 C16,2 20,-1 23,-5', K.sh, 1.1, 0.2); }
+  glow(c, 8, 0, 14, 7, K.hi, 0.25); } else { stroke(c, lo, skinInk(K), inkW() * 0.85); stroke(c, rim, skinInk(K), inkW() * 0.85); }
+  if (up && kind !== 'thumb' && TOON) stroke(c, 'M7,-7 C12,-4 13,1 10,6', alpha(skinInk(K), 0.6), inkW() * 0.7);
+  if (up && kind !== 'thumb' && !TOON) { glow(c, 9, -4.4, 6.5, 4.2, K.hi, 0.35); softLine(c, 'M7,-8 C12,-4 13,1 10,6', K.sh, 1.5, 0.3); softLine(c, 'M13,-6 C18,-3 21,1 22,6', K.sh, 1.2, 0.22); softLine(c, 'M12,2 C16,2 20,-1 23,-5', K.sh, 1.1, 0.2); }
   if (kind === 'peace') { fold(7.2, 25, 14.5, 3); fold(2.6, 26.5, 14, 3.3); const p = limb([[6, -7], [11, -3.4], [16.5, 0.6], [20.5, 4]], v => 3.7 * (1 - 0.2 * v), true); softLine(c, p, K.sh, 3, 0.45); flesh(c, p, K, 5.6); }
   if (kind === 'thumb') { [[-5.6, 3.5], [-0.6, 3.5], [4.2, 3.3], [8.4, 2.9]].forEach(([y, w]) => fold(y, 26.5, 12.5, w)); }
-  if (FINE && !up) for (const [x, y] of [[23, -6.2], [25, -1.8], [24.4, 2.8], [22, 6.8]]) { glow(c, x, y, 3.4, 2.6, K.sh, 0.28); glow(c, x - 1.6, y - 0.6, 2, 1.6, K.hi, 0.4); }
+  if (FINE && !up && !TOON) for (const [x, y] of [[23, -6.2], [25, -1.8], [24.4, 2.8], [22, 6.8]]) { glow(c, x, y, 3.4, 2.6, K.sh, 0.28); glow(c, x - 1.6, y - 0.6, 2, 1.6, K.hi, 0.4); }
   /* the wrist runs into the hand */
   c.globalCompositeOperation = 'destination-in'; c.fillStyle = grad(c, -5, 0, 5, 0, [[0, 'rgba(0,0,0,0)'], [1, '#000']]); c.fillRect(-60, -80, 160, 160);
   c.restore();
@@ -149,8 +151,8 @@ function drawArm(c, cl, look, b, s) {
   group(c, g => {
     /* the arm goes on a little under the palm, so no end of it shows at the wrist */
     const e = pts[30], z = pts[27], d = Math.hypot(e[0] - z[0], e[1] - z[1]), on = k => [e[0] + (e[0] - z[0]) / d * k, e[1] + (e[1] - z[1]) / d * k], p = limb([...pts, on(6), on(12)], t => key(b.armW, Math.min(1, t * 32 / 30))); flesh(g, p, K, 15, 0.3); onTop(g);
-    softLine(g, poly(pts.map(([x, y]) => [x - 2, y]), false), K.hi, 8, LIT ? 0.12 : 0.4);
-    const [ex, ey] = pts[15]; glow(g, ex + s * 4, ey, 8, 7, K.sh, s > 0 ? 0.3 : 0.16); glow(g, pts[3][0] + s * 1, pts[3][1] - 2, 9, 15, K.hi, 0.26); if (cl.bust === 0 || b.bust === 0) glow(g, pts[7][0] + s * 5, pts[7][1], 6, 17, K.sh, 0.22);
+    if (!TOON) softLine(g, poly(pts.map(([x, y]) => [x - 2, y]), false), K.hi, 8, LIT ? 0.12 : 0.4);
+    if (TOON) return; const [ex, ey] = pts[15]; glow(g, ex + s * 4, ey, 8, 7, K.sh, s > 0 ? 0.3 : 0.16); glow(g, pts[3][0] + s * 1, pts[3][1] - 2, 9, 15, K.hi, 0.26); if (cl.bust === 0 || b.bust === 0) glow(g, pts[7][0] + s * 5, pts[7][1], 6, 17, K.sh, 0.22);
   });
   if (W && W.glove) { const F = cloth(X, 'satin'); MAT = F.m; const q = pts.slice(Math.round(30 * W.glove)); group(c, g => { paint(g, limb(q, t => key(b.armW, lerp(W.glove, 1, t)) + 0.8), F.f, F.l); }, 2); }
   sleevesOf(look).forEach(([g, F]) => { MAT = F.m; group(c, q => { if (g.arm) g.arm(q, b, s, F); else sleeve(q, b, s, g.sl, F); }, 5, 0.45); });
@@ -192,6 +194,7 @@ function drawTorso(c, cl, b, look) {
     flesh(g, p, K, 18, 0.22);
     if (!sleevesOf(look).length) for (const s of [-1, 1]) joint(g, b, s, K);
     onTop(g);
+    if (TOON) { const n_ = skinInk(K); for (const s of [-1, 1]) stroke(g, `M${s * (n + 26)},240 Q${s * (n + 8)},239 ${s * 7},246`, alpha(n_, 0.6), inkW() * 0.7); stroke(g, 'M0,401 v5', alpha(n_, 0.8), inkW() * 0.9); return; }
     /* shadow of the chin on the neck, neck muscles, collar bones */
     if (LIT) { const u = mix(K.base, K.pale ? '#5c2e22' : '#140807', 0.6); glow(g, 2, 197, n * 2, 23, u, 0.85); glow(g, 4, 194, n * 1.5, 15, u, 0.55); } else { glow(g, 2, 199, n * 2, 25, K.sh, 0.95); glow(g, 3, 196, n * 1.5, 18, K.deep, 0.4); }
     if (!LIT) {
@@ -276,7 +279,7 @@ const BROWS = { natural: { n: 'Natural' }, arch: { n: 'High arch' }, bold: { n: 
 const GLOW = { none: { n: 'Bare skin' }, dewy: { n: 'Dewy' }, glass: { n: 'Glass skin' }, bronze: { n: 'Bronzed' }, sculpt: { n: 'Sculpted' }, gold: { n: 'Gold glow' } };
 const LIPFIN = { gloss: { n: 'Glossy' }, satin: { n: 'Satin' }, matte: { n: 'Matte' }, shimmer: { n: 'Shimmer' }, ombre: { n: 'Ombré' }, lined: { n: 'Lined' } };
 
-const EX = 20.6, EY = 130;
+const EX = TOON ? 20.7 : 20.6, EY = TOON ? 131 : 130;
 const headShape = cl => P(cl.jaw === 'sq'
   ? 'M0,48 C-31,48 -47.5,70 -47.5,104 C-47.5,126 -46.5,144 -43,157 C-39,171 -23,191.5 0,191.5 C23,191.5 39,171 43,157 C46.5,144 47.5,126 47.5,104 C47.5,70 31,48 0,48Z'
   : 'M0,48 C-31,48 -47,70 -47,104 C-47,123 -45.5,138 -41.5,150 C-36,166 -17,190.5 0,190.5 C17,190.5 36,166 41.5,150 C45.5,138 47,123 47,104 C47,70 31,48 0,48Z');
@@ -290,7 +293,11 @@ function drawHead(c, cl, look) {
   c.fillStyle = K.base; c.fill(head);
   c.save(); c.clip(head);
   const nw = f.nose || (man ? 1.12 : 1);
-  if (LIT) { /* only the color of the skin: rosier cheeks, nose and chin, a little darker around the eyes */
+  if (TOON) { /* a small nose, rosy cheeks, and a few lines for a long life */
+    const n = skinInk(K), warm = mix(K.base, '#f0525c', pale ? 0.34 : 0.24); if (!m.blush.c) for (const s of [-1, 1]) glow(c, s * 30, 155, 15, 10, warm, man ? 0.6 : 1);
+    glow(c, 0, 155.4, 11 * nw, 7, mix(K.base, K.sh, 0.3), 0.9); stroke(c, `M${-4.6 * nw},156.6 Q${-2.2 * nw},160.4 ${0.6 * nw},159.2 Q${3.4 * nw},160 ${5 * nw},156.4`, n, inkW() * (man ? 1 : 0.85)); oval(c, -0.8, 150.4, 1.7, 2.3, 0.1, alpha('#ffffff', pale ? 0.7 : 0.4));
+    if (cl.age) { for (const s of [-1, 1]) { stroke(c, `M${s * 12},157 Q${s * 19},161 ${s * 20},169`, alpha(n, 0.6), inkW() * 0.7); stroke(c, `M${s * 38.4},${EY + 2} l${s * 4.6},-1.6 M${s * 38},${EY + 6} l${s * 4},1`, alpha(n, 0.6), inkW() * 0.6); stroke(c, `M${s * 12},${EY + 14.6} Q${s * 21},${EY + 18.4} ${s * 30},${EY + 14}`, alpha(n, 0.45), inkW() * 0.6); } for (const y of [90, 97]) stroke(c, `M-15,${y + 1} Q0,${y - 2} 15,${y + 1}`, alpha(n, 0.35), inkW() * 0.6); }
+  } else if (LIT) { /* only the color of the skin: rosier cheeks, nose and chin, a little darker around the eyes */
     glow(c, 0, 80, 40, 26, mix(K.base, '#f0c070', 0.3), 0.3);
     for (const s of [-1, 1]) { glow(c, s * 27, 150, 20, 15, K.flush, 0.34); glow(c, s * (EX - 1), EY - 5, 17, 10, K.sh, 0.17); glow(c, s * (EX - 3), EY + 9, 13, 5, mix(K.sh, '#4a3560', 0.3), 0.17); glow(c, s * 10, EY - 2, 5, 9, K.sh, 0.14); glow(c, s * 8 * nw, 154, 5, 5, K.flush, 0.34); }
     glow(c, 0, 151, 9 * nw, 7, K.flush, 0.36); glow(c, 0, 186, 13, 7, K.flush, 0.2);
@@ -318,8 +325,8 @@ function drawHead(c, cl, look) {
   softLine(c, 'M-4.4,158.6 Q0,160.8 4.4,158.6', K.sh, 1.6, 0.5);
   }
   /* chin and the shadow under the mouth */
-  if (!LIT) { glow(c, 0, 181.4, 10, 2.8, K.sh, 0.44); glow(c, -1, 186, 9, 3.4, K.hi, 0.34); }
-  if (cl.age && !LIT) {
+  if (!LIT && !TOON) { glow(c, 0, 181.4, 10, 2.8, K.sh, 0.44); glow(c, -1, 186, 9, 3.4, K.hi, 0.34); }
+  if (cl.age && !LIT && !TOON) {
     for (const s of [-1, 1]) { softLine(c, `M${s * 10.6},156 C${s * 16},160 ${s * 19},167 ${s * 19.6},174`, K.sh, 2.2, 0.42); for (const [a, b] of [[-2, 3], [2, 1], [5, -1.4]]) softLine(c, `M${s * 34},${EY + a} l${s * 6.4},${-b}`, K.sh, 1.2, 0.34); softLine(c, `M${s * 12},${EY + 9} Q${s * 20},${EY + 14} ${s * 29},${EY + 8.6}`, K.sh, 1.6, 0.34); }
     for (const y of [86, 93]) softLine(c, `M-22,${y + 1} Q0,${y - 3} 22,${y + 1}`, K.sh, 1.6, 0.2);
   }
@@ -345,13 +352,14 @@ function drawHead(c, cl, look) {
   }
   if (m.face === 'freckles') freckles(c, cl);
   c.restore();
-  if (!LIT) stroke(c, head, alpha(K.sh, 0.5), 0.8);
+  if (TOON) stroke(c, head, skinInk(K), inkW() * 0.9); else if (!LIT) stroke(c, head, alpha(K.sh, 0.5), 0.8);
   drawBeard(c, cl, look, head);
-  for (const s of [-1, 1]) { c.save(); c.translate(s * EX, EY); c.scale(s, 1); c.save(); c.scale(EYESIZE * (f.eye || 1), EYESIZE * (f.eye || 1)); eyeshadow(c, m, K); c.restore(); const mv = (MOODS[look.mood] || {}).brow; if (mv) c.translate(0, mv[s < 0 ? 0 : 1]); brow(c, cl, m, man, s); c.restore(); }
+  for (const s of [-1, 1]) { c.save(); c.translate(s * EX, EY); c.scale(s, 1); c.save(); c.scale(EYESIZE * (f.eye || 1) * (TOON && man ? 0.86 : 1), EYETALL * (f.eye || 1) * (TOON && man ? 0.8 : 1)); eyeshadow(c, m, K); c.restore(); if (TOON) { c.translate(man ? 0 : 0.6, man ? -4.4 : -9); if (man) c.scale(0.96, 1); } const mv = (MOODS[look.mood] || {}).brow; if (mv) c.translate(0, mv[s < 0 ? 0 : 1]); brow(c, cl, m, man, s); c.restore(); }
   sparkle(c, m.face);
 }
 /* many small uneven specks, thickest over the nose and the tops of the cheeks, a few on the forehead and chin */
 function freckles(c, cl) {
+  if (TOON) { const f = mix(cl.skin, '#8a3a1c', 0.55); for (const s of [-1, 1]) for (const [x, y, r] of [[18, 149, 1], [24, 146.6, 1.2], [30, 148.4, 1], [21, 154, 0.9], [27.4, 153, 1.15], [34, 152.6, 0.9], [12.6, 151, 0.8]]) dot(c, s * x + rnd(x * s) - 0.5, y, r, f); for (const x of [-4.6, 0.4, 5]) dot(c, x, 145 + Math.abs(x) * 0.3, 0.8, f); return; }
   const n = FINE ? 620 : 60, far = mix(cl.skin, '#8a4420', 0.6), near_ = mix(cl.skin, '#6b2f14', 0.66);
   for (let i = 0; i < n; i++) {
     const r1 = Math.sqrt(-2 * Math.log(spread(i, 0) * 0.98 + 0.01)) * (0.86 + 0.28 * rnd(i)), a = spread(i, 1) * TAU + rnd(i + 9); let x = Math.cos(a) * r1, y = Math.sin(a) * r1;
@@ -375,9 +383,10 @@ function eyeshadow(c, m, K) {
   if (k === 'foil') { soft(c, big, col, 0.85, 1); c.save(); c.clip(P(lid)); softLine(c, 'M-9,-5 C-3,-10.6 5,-10.6 11,-5.4', '#ffffff', 4, 0.85); c.restore(); spark(lid, 22, col); }
 }
 function sparkle(c, k) {
+  if (TOON && (k === 'gems' || k === 'glitter' || k === 'leaf')) c.translate(0, 5.5); /* big eyes push the decorations down a little */
   if (k === 'spot') { ball(c, 17.6, 163.4, 1.15, '#3a1a18', 0.2); }
   if (k === 'gems') for (const s of [-1, 1]) [[31, 143, 2.2, '#ff9fd0'], [25.4, 145.4, 1.7, '#a7e2ff'], [36, 139, 1.7, '#a7e2ff'], [21, 146, 1.2, '#ffffff'], [39.6, 134.4, 1.2, '#ffffff']].forEach(([x, y, r, f]) => { glow(c, s * x + 0.5, y + 1, r * 1.8, r * 1.6, SHADE, 0.35); gem(c, s * x, y, r, f); });
-  if (k === 'pearls') for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(-10, 17, t), y = -10.6 - 4.4 * Math.sin(t * 2.6) + t * 4, r = 0.9 + 0.55 * Math.sin(t * Math.PI); glow(c, s * (EX + x) + 0.3, EY + y + 0.7, r * 1.9, r * 1.6, SHADE, 0.3); ball(c, s * (EX + x), EY + y, r, '#f7ece6'); }
+  if (k === 'pearls') for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(-10, 17, t), y = -10.6 - 4.4 * Math.sin(t * 2.6) + t * 4, r = 0.9 + 0.55 * Math.sin(t * Math.PI); if (!TOON) glow(c, s * (EX + x) + 0.3, EY + y + 0.7, r * 1.9, r * 1.6, SHADE, 0.3); ball(c, s * (EX + x * (TOON ? 1.16 : 1)), EY + y * (TOON ? 1.62 : 1), r, '#f7ece6'); }
   if (k === 'glitter') for (const s of [-1, 1]) for (let i = 0; i < 70; i++) { const t = Math.pow(rnd(i + 3), 1.4), x = EX + (rnd(i) - 0.5) * (20 - t * 12), y = EY + 6.4 + t * 27; dot(c, s * x, y, 0.3 + rnd(i + 90) * 0.66, ['#ffffff', '#ffe4f1', '#f7a8d0', '#cfe8ff'][i % 4]); }
   if (k === 'leaf') for (const [x, y, r, a] of [[-33, 141, 4, 0.4], [-28, 146, 2.8, 1], [-38, 135, 2.4, 2], [31, 146, 3.4, 0.9], [36, 139, 2.6, 2.2], [26, 149, 1.7, 0.1], [-23, 149, 1.6, 0.6]]) { c.save(); c.translate(x, y); c.rotate(a); const p = poly([[-r, -r * 0.3], [-r * 0.2, -r], [r, -r * 0.5], [r * 0.6, r * 0.6], [-r * 0.4, r * 0.8]]); c.fillStyle = grad(c, -r, -r, r, r, [[0, '#fff2bd'], [0.4, '#e2ad3b'], [0.6, '#fbe39a'], [1, '#a8741d']]); c.fill(p); c.restore(); }
   if (k === 'hearts') for (const s of [-1, 1]) { soft(c, heart(s * 30, 150.6, 5.2), SHADE, 0.3, 1); const h = heart(s * 30, 150, 5.2); c.fillStyle = grad(c, 0, 145, 0, 155, [[0, '#ff6f95'], [1, '#d41b4b']]); c.fill(h); softLine(c, `M${s * 30 - 3},147.6 q0.6,-1.4 2,-1.2`, '#ffffff', 1.4, 0.9); }

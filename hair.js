@@ -160,7 +160,7 @@ function tress(c, h, S, list, deep) {
     c.save(); onTop(c); for (const [w, t] of [[9, 0.1], [5.5, 0.16], [2.6, 0.26]]) stroke(c, E, alpha(hairInk(h.color), t), w); for (const [w, t] of [[8, 0.05], [4, 0.07]]) stroke(c, M, alpha(light(h.color, 0.7), t + a * 0.08), w); c.restore();
   }
   stroke(c, B, alpha(h.color, 0.8), 0.9 * thin); stroke(c, D, alpha(hairInk(h.color), 0.42), 0.75 * thin); stroke(c, L, alpha('#fff0de', a * 0.55), 0.6 * thin);
-  const lit = mix(light(h.color, 0.62), '#ffd2a6', 0.3); c.save(); onTop(c); stroke(c, G[0], alpha(lit, a * (deep ? 0.34 : 0.62)), 1.1 * thin); stroke(c, G[1], alpha(lit, a * (deep ? 0.4 : 0.95)), 0.8 * thin); c.restore();
+  const lit = mix(light(h.color, 0.62), '#ffd2a6', 0.3); c.save(); onTop(c); const lamp = LIT ? 0.4 : 1; stroke(c, G[0], alpha(lit, lamp * a * (deep ? 0.34 : 0.62)), 1.1 * thin); stroke(c, G[1], alpha(lit, lamp * a * (deep ? 0.4 : 0.95)), 0.8 * thin); c.restore();
 }
 /* tight spirals: each turn is a ribbon sweeping across the front, with the far side dark behind it */
 function ringlet(c, h, S, list, deep) {
@@ -336,7 +336,10 @@ function capOf(c, h, cl) {
   const S = HAIR[h.style], col = h.color, v = S.vol || 0, a = shineA(col);
   const skull = P('M-48.6,128 C-54,78 -34,46 0,46 C34,46 54,78 48.6,128 L44.6,124 C46,104 42,93 32,87 C20,81.5 -20,81.5 -32,87 C-42,93 -46,104 -44.6,124Z');
   if (S.cap === 'buzz' || S.cap === 'quiff' || S.cap === 'curltop') {
-    stubble(c, skull, cl, col, S.cap === 'buzz' ? 0.74 : 0.56);
+    group(c, g => { /* the hairline thins out instead of stopping */
+      stubble(g, skull, cl, col, S.cap === 'buzz' ? 0.74 : 0.56); if (!FINE) return;
+      g.globalCompositeOperation = 'destination-out'; softLine(g, 'M44.6,126 C46,104 42,93 32,87 C20,81.5 -20,81.5 -32,87 C-42,93 -46,104 -44.6,126', '#000', 7, 0.95);
+    });
     if (S.cap === 'quiff') {
       const q = P('M-44,92 C-54,66 -46,30 -8,22 C28,14 60,32 51,66 C48,80 44,88 38,92 C30,80 12,76 -10,82 C-24,86 -36,90 -44,92Z');
       c.fillStyle = grad(c, 0, 92, 0, 20, [[0, dark(col, 0.4)], [0.4, col], [1, h.tips || light(col, 0.1)]]); c.fill(q); c.save(); c.clip(q); const Q = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], n = FINE ? 330 : 20, wq = !FINE ? 0.8 : ZOOM > 2.4 ? 0.36 : 0.6;
@@ -363,7 +366,7 @@ function capOf(c, h, cl) {
     for (const s of [-1, 1]) for (let i = 0; i < n; i++) run(line(s, clamp(i / (n - 1) + (rnd(i) - 0.5) * 0.03, 0, 1)), [0.3, 0.55], i);
     strands(h).forEach((q, i) => { if (q.l === 'f' && h.dye[i] && !q.side) { const b = line(Math.sign(q.u), clamp((Math.abs(q.u) - 0.78) / 0.22, 0, 1)); softLine(c, `M${b[0]} C${b[1]} ${b[2]} ${b[3]}`, strandColor(h, i), 7, 1); } });
   }
-  stroke(c, D, alpha(hairInk(col), 0.32), 0.85 * thin); stroke(c, L, alpha('#fff0de', a * 0.5), 0.6 * thin); stroke(c, G, alpha(mix(light(col, 0.62), '#ffd2a6', 0.3), a * 0.42), thin); stroke(c, G2, alpha(mix(light(col, 0.7), '#ffd2a6', 0.25), a * 0.72), 0.8 * thin);
+  stroke(c, D, alpha(hairInk(col), 0.32), 0.85 * thin); stroke(c, L, alpha('#fff0de', a * 0.5), 0.6 * thin); const lamp = LIT ? 0.4 : 1; stroke(c, G, alpha(mix(light(col, 0.62), '#ffd2a6', 0.3), lamp * a * 0.42), thin); stroke(c, G2, alpha(mix(light(col, 0.7), '#ffd2a6', 0.25), lamp * a * 0.72), 0.8 * thin);
   softLine(c, P(outer), hairInk(col), 14, 0.3);
   if (!slick) { softLine(c, `M${part},73 C${part + 1},${lerp(73, top, 0.4)} ${part - 1},${lerp(73, top, 0.7)} ${part - 2},${top + 2}`, hairInk(col), 7, 0.42); stroke(c, `M${part},72 C${part + 1},${lerp(72, top, 0.4)} ${part - 1},${lerp(72, top, 0.66)} ${part - 2},${top + 9 + v * 0.7}`, alpha(mix(cl.skin, col, 0.5), 0.6), 0.6); }
   if (v > 40) for (const y of [0, 17, 34]) softLine(c, `M-54,${top + 40 + y} Q0,${top + 8 + y} 54,${top + 34 + y}`, hairInk(col), 13, 0.26);
@@ -383,6 +386,31 @@ function drawShave(c, h, cl) {
     if (h.art === 'star') { c.fillStyle = K.base; c.fill(star(39.6, 92, 5)); } if (h.art === 'heart') { c.fillStyle = K.base; c.fill(heart(39.4, 92, 4.4)); }
     c.restore();
   }
+}
+/* a small copy of just the hair, so the lamp knows what is hair and what is a hat, a bow or glasses */
+let HAIRY = null;
+const SILKY = { curl: 0.3, plait: 0, braid: 0, loc: 0, bubble: 0.75, coil: 0 }, silky = h => { const S = HAIR[h.style]; return S.flow === 'rad' || S.cap === 'curltop' || S.cap === 'coil' || S.cap === 'buzz' ? 0 : SILKY[S.tex] ?? 1; };
+function snapHair(g, more) {
+  if (!HAIRY) return; const c = HAIRY, W = c.canvas.width, H = c.canvas.height, k = W / g.canvas.width, T = g.getTransform(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+  if (SLICE) { c.beginPath(); c.rect((SLICE[0] * T.a + T.e) * k, 0, (SLICE[1] - SLICE[0]) * T.a * k, H); c.clip(); }
+  if (!more) c.clearRect(0, 0, W, H); c.imageSmoothingQuality = 'medium'; c.drawImage(g.canvas, 0, 0, W, H); c.restore();
+}
+function snapHole(g, x, y, r) {
+  if (!HAIRY) return; const c = HAIRY, k = c.canvas.width / g.canvas.width; c.save(); c.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]).multiply(g.getTransform())); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.restore();
+}
+/* nobody's hair lies perfectly: a few loose ones stand off the sides, fall toward the face and lift from the crown */
+function strays(c, h, S) {
+  const Q = [new Path2D(), new Path2D()], w = ZOOM > 2.4 ? 0.2 : 0.34;
+  strands(h).forEach((s, i) => {
+    const e = h.len[i], v = (Math.abs(s.u) - 0.78) / 0.22, out = v > 0.7; if (s.l !== 'f' || gone(h, s) || (!out && v > 0.2) || e < s.y0 + 44) return;
+    const pts = strandPts(S, s, s.y0 + (out ? 6 : 30), e), m = pts.length - 1, side = Math.sign(s.u) * (out ? 1 : -1);
+    for (let j = 0; j < (out ? 6 : 3); j++) {
+      const a = Math.floor(m * 0.72 * rnd(i * 13 + j)), b = Math.min(m, a + 5 + Math.round(m * 0.5 * rnd(i * 31 + j * 7))), far = side * (out ? 5 + 6 * rnd(i * 3 + j * 11) : 5 + 3.5 * rnd(i * 5 + j)), p = Q[j % 2];
+      for (let k = a; k <= b; k++) { const t = (k - a) / Math.max(1, b - a), o = far * Math.sin(t * 2.5) + Math.sin(t * 9 + j) * 0.6; k > a ? p.lineTo(pts[k][0] + o, pts[k][1]) : p.moveTo(pts[k][0] + o, pts[k][1]); }
+    }
+  });
+  if (!gone(h, { l: 'f', u: 0, y0: 66 })) { const v = S.vol || 0, top = 37 - v, sx = 57 + Math.min(v, 10) * 0.4; for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1, t0 = 0.18 + 0.6 * rnd(i + 4), len = 0.14 + 0.24 * rnd(i + 8), up = 0.8 + 2.6 * rnd(i + 12), p = Q[(i >> 1) % 2]; for (let k = 0; k <= 8; k++) { const t = Math.min(1, t0 + len * k / 8), [x, y] = cub([s * (sx - 1), 130], [s * (sx + 7), 72 - v * 0.6], [s * (34 + v * 0.12), top], [0, top], t), l = Math.hypot(x, y - 112) || 1, o = up * Math.sin((k / 8) * 2.6) - 0.4; k ? p.lineTo(x + x / l * o, y + (y - 112) / l * o) : p.moveTo(x, y); } } }
+  stroke(c, Q[0], alpha(h.color, 0.6), w); stroke(c, Q[1], alpha(mix(light(h.color, 0.4), '#ffd2a6', 0.2), 0.5), w);
 }
 function drawHairFront(c, h, cl) {
   const S = HAIR[h.style], shave = h.side && h.side !== 'none' && canShave(h);
@@ -404,15 +432,17 @@ function drawHairFront(c, h, cl) {
     if (S.flow === 'pony') pearlTie(g, 9, 40, 11);
     if (S.flow !== 'down') drawStrands(g, h, 'f');
     if (S.flow === 'side') pearlTie(g, 54, 130, 8.4);
+    if (LIT && FINE && S.flow === 'down' && silky(h) > 0.5) strays(g, h, S);
+    snapHair(g); if (S.flow === 'pig') for (const s of [-1, 1]) snapHole(g, s * 57, 122, 9); if (S.flow === 'pony') snapHole(g, 9, 40, 13); if (S.flow === 'side') snapHole(g, 54, 130, 10);
   }, 5, 0.4);
   if (h.fringe !== 'none') group(c, g => {
-    drawStrands(g, h, 'g'); if (!straightBangs(h.fringe)) return;
-    g.globalCompositeOperation = 'destination-out'; g.fillStyle = grad(g, 0, 54, 0, 76, [[0, '#000'], [0.25, 'rgba(0,0,0,.86)'], [1, 'rgba(0,0,0,0)']]); g.fillRect(-90, 20, 180, 56); /* bangs grow out of the top instead of starting at a line */
+    drawStrands(g, h, 'g'); if (!straightBangs(h.fringe)) { snapHair(g, true); return; }
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = grad(g, 0, 54, 0, 76, [[0, '#000'], [0.25, 'rgba(0,0,0,.86)'], [1, 'rgba(0,0,0,0)']]); g.fillRect(-90, 20, 180, 56); snapHair(g, true); /* bangs grow out of the top instead of starting at a line */
   }, 3, 0.35);
 }
 function drawHairBack(c, h) {
   const S = HAIR[h.style];
   if (S.flow === 'rad') drawRadial(c, h, false);
-  else group(c, g => { drawStrands(g, h, 'b'); if (S.flow === 'down') { onTop(g); g.fillStyle = grad(g, 0, 96, 0, 330, [[0, alpha('#12040c', 0.55)], [0.5, alpha('#12040c', 0.3)], [1, alpha('#12040c', 0)]]); g.fillRect(-60, 60, 120, 300); } });
-  group(c, g => drawBuns(g, h));
+  else group(c, g => { drawStrands(g, h, 'b'); if (S.flow === 'down') { onTop(g); g.fillStyle = grad(g, 0, 96, 0, 330, [[0, alpha('#12040c', 0.55)], [0.5, alpha('#12040c', 0.3)], [1, alpha('#12040c', 0)]]); g.fillRect(-60, 60, 120, 300); } snapHair(g); });
+  group(c, g => { drawBuns(g, h); snapHair(g, true); });
 }

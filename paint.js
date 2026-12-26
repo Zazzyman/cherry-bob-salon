@@ -58,11 +58,11 @@ function paint(c, p, fill, line, w = 1.7) {
   if (fill && w >= 1.5) {
     c.save(); c.clip(p);
     const k = EDGE / 17;
-    c.translate(-2.4 * k, -2.2 * k); softLine(c, p, SHADE, EDGE, (LIT ? 0.2 : 0.27) * MAT.lo);
-    c.translate(4.6 * k, 4.8 * k); softLine(c, p, '#ffffff', 7 * k, (LIT ? 0.12 + 0.1 * (MAT.sheen || 0) : 0.3) * MAT.hi);
+    c.translate(-2.4 * k, -2.2 * k); softLine(c, p, SHADE, EDGE, (LIT ? 0.11 : 0.27) * MAT.lo);
+    c.translate(4.6 * k, 4.8 * k); softLine(c, p, '#ffffff', 7 * k, (LIT ? 0.06 + 0.12 * (MAT.sheen || 0) : 0.3) * MAT.hi);
     c.restore();
   }
-  c.strokeStyle = alpha(line, LIT ? 0.34 : 0.62); c.lineWidth = w * 0.52; c.stroke(p);
+  c.strokeStyle = alpha(line, !LIT ? 0.62 : fill && w >= 1.5 ? 0.13 : 0.34); c.lineWidth = w * 0.52; c.stroke(p);
 }
 function stroke(c, d, color, w = 1.6) { c.strokeStyle = color; c.lineWidth = w; c.stroke(P(d)); }
 function dot(c, x, y, r, fill, line, w = 1.2) {
@@ -255,9 +255,13 @@ function texture(name) {
   if (ZOOM < 0.8) return 'rgba(0,0,0,0)';
   const far = ZOOM < 1.7, kind = name; name += far ? 'far' : '';
   if (texMemo[name]) return texMemo[name];
-  const cv = document.createElement('canvas'), S = 6, T = 12; cv.width = cv.height = T * S;
+  const cv = document.createElement('canvas'), S = 6, T = kind === 'twill' ? 24 : 12; cv.width = cv.height = T * S;
   const c = cv.getContext('2d'); c.scale(S, S); c.lineCap = 'butt'; if (far) c.globalAlpha = 0.3;
-  if (kind === 'twill') { for (let i = -T; i < T; i += 1.5) { c.strokeStyle = i % 3 ? 'rgba(255,255,255,.2)' : 'rgba(10,10,40,.16)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(i, T); c.lineTo(i + T, 0); c.stroke(); } }
+  /* denim: a fine slant, with paler and darker threads running down it */
+  if (kind === 'twill') {
+    for (let i = 0; i < 60; i++) { const x = rnd(i) * T, y = rnd(i + 90) * T, l = 3 + rnd(i + 40) * 12; c.fillStyle = i % 3 ? `rgba(255,255,255,${0.05 + 0.1 * rnd(i + 7)})` : 'rgba(8,10,40,.1)'; for (const o of [0, -T]) c.fillRect(x, y + o, 0.34, l); }
+    for (let i = -T, k = 0; i < T; i += 0.8, k++) { c.strokeStyle = k % 2 ? 'rgba(255,255,255,.13)' : 'rgba(10,10,40,.12)'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(i, T); c.lineTo(i + T, 0); c.stroke(); }
+  }
   if (kind === 'rib') for (let x = 0; x < T; x += 3) for (let y = 0; y < T; y += 2) { c.lineWidth = 0.85; c.strokeStyle = 'rgba(30,8,24,.26)'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 1.5, y + 1.7); c.lineTo(x + 3, y); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.2)'; c.beginPath(); c.moveTo(x, y + 0.8); c.lineTo(x + 1.5, y + 2.5); c.stroke(); }
   const pt = c.createPattern(cv, 'repeat'); pt.setTransform(new DOMMatrix().scale(1 / S));
   return (texMemo[name] = pt);
@@ -287,7 +291,7 @@ function crease(c, d, F, w = 6, a = 0.22) {
 }
 /* a sewn line, with stitches when the picture is big enough to see them */
 function seam(c, d, F, thread) {
-  const p = P(d); stroke(c, p, alpha(F.l, 0.6), 1);
+  const p = P(d); if (LIT) { softLine(c, p, SHADE, 2.6, 0.2); stroke(c, p, alpha(F.l, 0.5), 0.5); } else stroke(c, p, alpha(F.l, 0.6), 1);
   if (!FINE) return;
-  c.save(); c.translate(1.7, 0.6); c.setLineDash([2.2, 1.7]); c.lineCap = 'butt'; stroke(c, p, thread || alpha(light(F.c, 0.6), 0.6), 0.6); c.restore();
+  c.save(); c.translate(1.7, 0.6); c.setLineDash([2.2, 1.7]); c.lineCap = 'butt'; stroke(c, p, thread || alpha(light(F.c, 0.6), LIT ? 0.42 : 0.6), LIT ? 0.42 : 0.6); c.restore();
 }

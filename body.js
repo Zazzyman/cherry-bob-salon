@@ -352,11 +352,11 @@ function drawHead(c, cl, look) {
 }
 /* many small uneven specks, thickest over the nose and the tops of the cheeks, a few on the forehead and chin */
 function freckles(c, cl) {
-  const n = FINE ? 330 : 60, far = mix(cl.skin, '#8a4420', 0.6), near_ = mix(cl.skin, '#6b2f14', 0.66);
+  const n = FINE ? 620 : 60, far = mix(cl.skin, '#8a4420', 0.6), near_ = mix(cl.skin, '#6b2f14', 0.66);
   for (let i = 0; i < n; i++) {
     const r1 = Math.sqrt(-2 * Math.log(spread(i, 0) * 0.98 + 0.01)) * (0.86 + 0.28 * rnd(i)), a = spread(i, 1) * TAU + rnd(i + 9); let x = Math.cos(a) * r1, y = Math.sin(a) * r1;
-    if (i % 9 === 0) { x = x * 17; y = 86 + y * 8; } else if (i % 13 === 0) { x = x * 14; y = 182 + y * 4; } else { const s = i % 2 ? 1 : -1; x = s * 21 + x * 11.5; y = 146.5 + y * 5.4 - Math.abs(x) * 0.05 + (Math.abs(x) < 9 ? -4 : 0); }
-    const big = rnd(i + 800) ** 3, r = (FINE ? 0.2 : 0.5) + big * 0.62; c.save(); c.translate(x, y); c.rotate(rnd(i + 50) * 3); c.scale(1, 0.72 + 0.28 * rnd(i + 60)); dot(c, 0, 0, r * 1.35, alpha(far, 0.2)); dot(c, 0, 0, r, alpha(near_, 0.16 + 0.3 * rnd(i + 70))); c.restore();
+    if (i % 9 === 0) { x = x * 17; y = 86 + y * 8; } else if (i % 13 === 0) { x = x * 14; y = 182 + y * 4; } else { const s = i % 2 ? 1 : -1; x = s * 21 + x * 13; y = 146 + y * 6.6 - Math.abs(x) * 0.05 + (Math.abs(x) < 9 ? -4 : 0); }
+    const big = rnd(i + 800) ** 3, r = (FINE ? 0.13 : 0.5) + big * 0.42; c.save(); c.translate(x, y); c.rotate(rnd(i + 50) * 3); c.scale(1, 0.72 + 0.28 * rnd(i + 60)); dot(c, 0, 0, r * 1.75, alpha(far, 0.13)); dot(c, 0, 0, r * 1.3, alpha(far, 0.16)); dot(c, 0, 0, r * 0.9, alpha(near_, 0.1 + 0.24 * rnd(i + 70))); c.restore();
   }
 }
 function eyeshadow(c, m, K) {

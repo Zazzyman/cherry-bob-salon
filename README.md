@@ -24,6 +24,7 @@ Plain HTML, CSS and JavaScript with nothing to install or build. The clients, cl
 | `body.js`, `hair.js`, `clothes.js`, `extras.js` | The client and everything they wear |
 | `poses.js` | Poses and facial expressions |
 | `magic.js` | The sweep of light, reactions and curtains |
+| `stance.js` | How each client stands, turns and holds their head |
 | `light.js` | The light on the client: shape, shadow, folds and glow |
 | `places.js`, `soft.js`, `rooms/` | The rendered places, and what moves in them |
 | `rooms.js` | Simple painted places, used if the pictures cannot load |

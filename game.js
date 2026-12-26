@@ -109,7 +109,7 @@ const lookNow = (l = G.look) => {
   if (sub.makeup !== 'lips' && sub.makeup !== 'nails' && l.extras.glasses && l.extras.glasses.id !== 'none') l = { ...l, extras: { ...l.extras, glasses: { id: 'none' } } };
   return l;
 };
-const handAt = s => { const [x, y] = bodyOf(client()).arms[s][30]; return [x * BS, bodyY(y)]; };
+const handAt = s => { const [x, y] = bodyOf(client()).arms[s][30]; return LIGHT.on(sceneOf(G.look)) ? bendTo(x * BS, bodyY(y), stanceOf(client(), G.look), 0) : [x * BS, bodyY(y)]; };
 /* what the camera looks at for each menu, in the drawing's own units */
 function viewBox() {
   if (forced || !playing) return FULL;
@@ -170,7 +170,8 @@ function aim() {
 const lens_ = v => new DOMMatrix([v.s * D, 0, 0, v.s * D, (W / 2 - v.x * v.s) * D, (H / 2 - v.y * v.s) * D]);
 function point(e) {
   const r = view.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
-  return { sx, sy, x: (sx - W / 2) / cam.s + cam.x, y: (sy - H / 2) / cam.s + cam.y + liftOf(G.look) };
+  let x = (sx - W / 2) / cam.s + cam.x, y = (sy - H / 2) / cam.s + cam.y + liftOf(G.look); if (LIGHT.on(sceneOf(G.look))) [x, y] = unbend(x, y, stanceOf(client(), G.look), 2); /* the spot as it was painted, before the head turned */
+  return { sx, sy, x, y };
 }
 
 let spent = 5, pace = 1;
